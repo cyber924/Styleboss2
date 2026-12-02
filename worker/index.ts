@@ -8,8 +8,9 @@ const json=(data:unknown,status=200,extra:Record<string,string>={})=>new Respons
 const uid=()=>crypto.randomUUID();
 const b64=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 const unb64=(v:string)=>Uint8Array.from(atob(v.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
-async function hashPassword(password:string,salt?:Uint8Array){const s=salt||crypto.getRandomValues(new Uint8Array(16));const key=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:s,iterations:210000,hash:"SHA-256"},key,256);return "pbkdf2$210000$"+b64(s)+"$"+b64(new Uint8Array(bits));}
-async function verifyPassword(password:string,stored:string){const [kind,rounds,salt]=stored.split("$");if(kind!=="pbkdf2"||rounds!=="210000"||!salt)return false;return await hashPassword(password,unb64(salt))===stored;}
+const PASSWORD_ITERATIONS=100000;
+async function hashPassword(password:string,salt?:Uint8Array,iterations=PASSWORD_ITERATIONS){const s=salt||crypto.getRandomValues(new Uint8Array(16));const key=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:s,iterations,hash:"SHA-256"},key,256);return "pbkdf2$"+iterations+"$"+b64(s)+"$"+b64(new Uint8Array(bits));}
+async function verifyPassword(password:string,stored:string){const [kind,rounds,salt,hash]=stored.split("$");if(kind!=="pbkdf2"||!["100000","210000"].includes(rounds)||!salt||!hash)return false;try{return await hashPassword(password,unb64(salt),Number(rounds))===stored;}catch(err){console.error("STYLEBOSS_PASSWORD_VERIFY_ERROR",err);return false;}}
 async function tokenHash(token:string){const digest=await crypto.subtle.digest("SHA-256",enc.encode(token));return b64(new Uint8Array(digest));}
 async function newSession(userId:string,env:Env){const token=b64(crypto.getRandomValues(new Uint8Array(32)));const hash=await tokenHash(token);const expires=new Date(Date.now()+7*86400000).toISOString();await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(uid(),userId,hash,expires).run();return token;}
 function getCookie(req:Request,name:string){return (req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1)||"";}
@@ -31,14 +32,16 @@ stage="email_check";
 if(await env.DB.prepare("SELECT id FROM users WHERE email=?").bind(email).first())return json({error:"이미 가입된 이메일입니다. 기존 계정으로 로그인해 주세요."},409);
 stage="password_hash";
 const id=uid(),ph=await hashPassword(pw);
-stage="user_insert";
-await env.DB.prepare("INSERT INTO users(id,email,password_hash,name,role) VALUES(?,?,?,?,'customer')").bind(id,email,ph,name).run();
-stage="session_insert";
-const token=await newSession(id,env);
+stage="user_and_session_insert";
+const token=b64(crypto.getRandomValues(new Uint8Array(32))),hash=await tokenHash(token),expires=new Date(Date.now()+7*86400000).toISOString();
+await env.DB.batch([
+  env.DB.prepare("INSERT INTO users(id,email,password_hash,name,role) VALUES(?,?,?,?,'customer')").bind(id,email,ph,name),
+  env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(uid(),id,hash,expires)
+]);
 return json({user:{id,email,name,role:"customer"}},201,{"set-cookie":sessionCookie(token)});
 }catch(err){
 console.error("STYLEBOSS_REGISTER_ERROR",stage,err);
-return json({error:"회원가입 처리 실패",stage,detail:err instanceof Error?err.message:"Unknown server error"},500);
+return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."},500);
 }}
  if(p==="/api/auth/login"&&m==="POST"){try{const d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const email=String(d.email||"").trim().toLowerCase(),pw=String(d.password||"");const user=await env.DB.prepare("SELECT id,email,name,role,password_hash FROM users WHERE email=?").bind(email).first<UserRow>();if(!user||!await verifyPassword(pw,user.password_hash))return json({error:"이메일 또는 비밀번호를 확인해 주세요."},401);const token=await newSession(user.id,env);return json({user:{id:user.id,email:user.email,name:user.name,role:user.role}},200,{"set-cookie":sessionCookie(token)});}catch(err){console.error("STYLEBOSS_LOGIN_ERROR",err);return json({error:"로그인 처리 중 서버 오류가 발생했습니다."},500);}}
  if(p==="/api/auth/logout"&&m==="POST"){const token=getCookie(req,"sb_session");if(token)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await tokenHash(token)).run();return json({ok:true},200,{"set-cookie":expiredCookie});}
