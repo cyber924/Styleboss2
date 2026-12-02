@@ -126,7 +126,7 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
  if(p==="/api/admin/ai/campaign"&&m==="POST"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
   try{const d=await readBody(req),theme=String(d?.theme||"").trim(),season=String(d?.season||"").trim(),category=String(d?.category||"ALL");if(!theme||theme.length>160)return json({error:"기획전 주제를 160자 이내로 입력해 주세요."},400);
-   const rows=await env.DB.prepare("SELECT id,name,category_id,price,color,description FROM products WHERE active=1 ORDER BY featured DESC,created_at DESC LIMIT 60").all<any>();
+   const rows=category!=="ALL"?await env.DB.prepare("SELECT id,name,category_id,price,color,description FROM products WHERE active=1 AND category_id=? ORDER BY featured DESC,created_at DESC LIMIT 60").bind(category).all<any>():await env.DB.prepare("SELECT id,name,category_id,price,color,description FROM products WHERE active=1 ORDER BY featured DESC,created_at DESC LIMIT 60").all<any>();
    const result=await geminiJson(env,"너는 프리미엄 패션 브랜드의 콘텐츠 디렉터다. 아래 실제 상품 정보와 요청을 바탕으로 기획전 콘텐츠를 한국어 JSON으로 작성한다. 허위 소재/기능/할인/재고를 만들지 않는다. 형식 {campaign_title,subtitle,editorial_intro,banner_headline,banner_copy,sns_caption,seo_title,seo_description,product_ids:[실제 상품 id 최대 8개]}. 요청: "+JSON.stringify({theme,season,category})+" 실제 상품: "+JSON.stringify(rows.results));
    const ids=Array.isArray(result.product_ids)?result.product_ids.filter((id:string)=>rows.results.some((p:any)=>p.id===id)).slice(0,8):[];
    return json({campaign:{...result,product_ids:ids,products:rows.results.filter((p:any)=>ids.includes(p.id))}});
