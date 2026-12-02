@@ -153,7 +153,8 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
  if(p==="/api/admin/inventory"&&m==="GET"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
   const rows=await env.DB.prepare("SELECT p.id,p.name,p.category_id,p.image_url,p.stock,p.price,COALESCE((SELECT SUM(oi.quantity) FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE oi.product_id=p.id AND o.status NOT IN ('cancelled','refunded')),0) AS ordered_units FROM products p WHERE p.active=1 ORDER BY p.stock ASC,p.name ASC").all<any>();
-  return json({products:rows.results});
+  const movements=await env.DB.prepare("SELECT im.id,im.product_id,p.name AS product_name,im.delta,im.reason,im.reference_id,im.created_at,u.name AS created_by_name FROM inventory_movements im JOIN products p ON p.id=im.product_id LEFT JOIN users u ON u.id=im.created_by ORDER BY im.created_at DESC LIMIT 100").all<any>();
+  return json({products:rows.results,movements:movements.results});
  }
  if(p.startsWith("/api/admin/inventory/")&&m==="PATCH"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
