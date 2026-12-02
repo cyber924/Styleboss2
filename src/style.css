@@ -161,3 +161,12 @@
  .campaign-admin-row{align-items:flex-start;flex-direction:column}
  .campaign-admin-actions{justify-content:flex-start}
 }
+
+.campaign-edit-modal textarea{width:100%;min-height:76px;resize:vertical;border:1px solid #dedbd3;background:#fffefa;padding:10px 12px;font:inherit;font-size:10px;color:#3b3933}
+.campaign-product-picker{border-top:1px solid #e8e5dd;padding-top:14px;display:grid;gap:10px}
+.campaign-product-picker>b{font-size:10px;color:#555148}
+.campaign-product-picker>div{max-height:190px;overflow:auto;border:1px solid #e5e2da;background:#fffefa;padding:9px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px}
+.campaign-product-picker label{display:flex;align-items:center;gap:7px;font-size:9px;color:#69655c;min-width:0}
+.campaign-product-picker input{width:13px;height:13px;accent-color:#39382f;flex:0 0 auto}
+.campaign-product-picker span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:560px){.campaign-product-picker>div{grid-template-columns:1fr}}
