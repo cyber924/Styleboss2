@@ -1,0 +1,1 @@
+ALTER TABLE products ADD COLUMN marketing_copy TEXT NOT NULL DEFAULT '';
