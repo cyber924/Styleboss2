@@ -109,3 +109,22 @@ AFTER DELETE ON coupon_redemptions
 BEGIN
  UPDATE coupons SET used_count=MAX(0,used_count-1) WHERE id=OLD.coupon_id;
 END;
+
+-- Release coupon usage when an order is cancelled or refunded.
+CREATE TRIGGER IF NOT EXISTS trg_order_coupon_release
+AFTER UPDATE OF status ON orders
+WHEN NEW.status IN ('cancelled','refunded') AND OLD.status NOT IN ('cancelled','refunded')
+BEGIN
+ DELETE FROM coupon_redemptions WHERE order_id=NEW.id;
+END;
+
+-- Re-validate and reserve the coupon again if a cancelled order is reopened.
+CREATE TRIGGER IF NOT EXISTS trg_order_coupon_redeem_again
+AFTER UPDATE OF status ON orders
+WHEN OLD.status IN ('cancelled','refunded') AND NEW.status NOT IN ('cancelled','refunded')
+ AND NEW.coupon_code IS NOT NULL AND NEW.coupon_code<>''
+BEGIN
+ INSERT INTO coupon_redemptions(id,coupon_id,order_id,user_id,discount_amount)
+ SELECT lower(hex(randomblob(16))),id,NEW.id,NEW.user_id,NEW.discount
+ FROM coupons WHERE code=NEW.coupon_code;
+END;
