@@ -1,6 +1,29 @@
 {
-  "name":"styleboss2","private":true,"version":"1.0.0","type":"module",
-  "scripts":{"dev":"vite --host 0.0.0.0","build":"tsc -b && vite build","preview":"vite preview --host 0.0.0.0","deploy":"npm run build && wrangler deploy","db:local":"wrangler d1 migrations apply styleboss2 --local","db:remote":"wrangler d1 migrations apply styleboss2 --remote","typecheck":"tsc --noEmit"},
-  "dependencies":{"@vitejs/plugin-react":"^5.0.4","lucide-react":"^0.546.0","react":"^19.0.0","react-dom":"^19.0.0"},
-  "devDependencies":{"@cloudflare/workers-types":"^4.20261201.0","@types/react":"^19.0.0","@types/react-dom":"^19.0.0","typescript":"~5.8.3","vite":"^6.2.3","wrangler":"^4.50.0"}
+  "name": "styleboss2",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "deploy": "npm run build && wrangler deploy",
+    "db:local": "wrangler d1 migrations apply styleboss2 --local",
+    "db:remote": "wrangler d1 migrations apply styleboss2 --remote",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "^5.0.4",
+    "lucide-react": "^0.546.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.2.3",
+    "wrangler": "^4.50.0"
+  }
 }
