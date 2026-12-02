@@ -103,11 +103,21 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
     orderItems.push({id:uid(),product_id:product.id,product_name:product.name,image_url:product.image_url||"",size:item.size,color:product.color||"",quantity:item.quantity,unit_price:product.price});
    }
    if(!Number.isSafeInteger(subtotal)||subtotal>100000000)return json({error:"주문 금액을 확인해 주세요."},400);
-   const shipping=subtotal>=70000?0:3000,total=subtotal+shipping,id=uid(),orderNumber="SB"+new Date().toISOString().slice(0,10).replace(/-/g,"")+uid().slice(0,6).toUpperCase();
-   const statements=[env.DB.prepare("INSERT INTO orders(id,user_id,order_number,status,subtotal,shipping_fee,discount,total,recipient,phone,postal_code,address1,address2) VALUES(?,?,?,'pending_payment',?,?,0,?,?,?,?,?,?)").bind(id,user.id,orderNumber,subtotal,shipping,total,recipient,phone,postal,address1,address2),...orderItems.map((x:any)=>env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,product_name,image_url,size,color,quantity,unit_price) VALUES(?,?,?,?,?,?,?,?,?)").bind(x.id,id,x.product_id,x.product_name,x.image_url,x.size,x.color,x.quantity,x.unit_price))];
+   const couponCode=String(d.coupon_code||"").trim().toUpperCase();
+   let discount=0,coupon:any=null;
+   if(couponCode){
+    coupon=await env.DB.prepare("SELECT id,discount_type,discount_value,min_order,expires_at,active,usage_limit,used_count FROM coupons WHERE code=?").bind(couponCode).first<any>();
+    if(!coupon||!coupon.active||(coupon.expires_at&&new Date(coupon.expires_at+"T23:59:59")<new Date())||(coupon.usage_limit!==null&&Number(coupon.used_count)>=Number(coupon.usage_limit)))return json({error:"사용할 수 없는 쿠폰입니다."},400);
+    if(subtotal<Number(coupon.min_order||0))return json({error:"쿠폰 최소 주문 금액을 충족하지 못했습니다."},400);
+    discount=coupon.discount_type==="percent"?Math.floor(subtotal*Number(coupon.discount_value)/100):Number(coupon.discount_value);
+    discount=Math.min(subtotal,Math.max(0,discount));
+   }
+   const shipping=subtotal>=70000?0:3000,total=subtotal-discount+shipping,id=uid(),orderNumber="SB"+new Date().toISOString().slice(0,10).replace(/-/g,"")+uid().slice(0,6).toUpperCase();
+   const statements=[env.DB.prepare("INSERT INTO orders(id,user_id,order_number,status,subtotal,shipping_fee,discount,total,recipient,phone,postal_code,address1,address2,coupon_code) VALUES(?,?,?,'pending_payment',?,?,?,?,?,?,?,?,?,?)").bind(id,user.id,orderNumber,subtotal,shipping,discount,total,recipient,phone,postal,address1,address2,couponCode||null),...orderItems.map((x:any)=>env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,product_name,image_url,size,color,quantity,unit_price) VALUES(?,?,?,?,?,?,?,?,?)").bind(x.id,id,x.product_id,x.product_name,x.image_url,x.size,x.color,x.quantity,x.unit_price))];
+   if(coupon)statements.push(env.DB.prepare("INSERT INTO coupon_redemptions(id,coupon_id,order_id,user_id,discount_amount) VALUES(?,?,?,?,?)").bind(uid(),coupon.id,id,user.id,discount));
    await env.DB.batch(statements);
-   return json({ok:true,order:{id,order_number:orderNumber,status:"pending_payment",subtotal,shipping_fee:shipping,total,items:orderItems}},201);
-  }catch(err){console.error("STYLEBOSS_ORDER_CREATE_ERROR",err);return json({error:"주문 저장 중 오류가 발생했습니다."},500);}
+   return json({ok:true,order:{id,order_number:orderNumber,status:"pending_payment",subtotal,shipping_fee:shipping,discount,coupon_code:couponCode||null,total,items:orderItems}},201);
+  }catch(err){console.error("STYLEBOSS_ORDER_CREATE_ERROR",err);const message=String(err);if(message.includes("INSUFFICIENT_STOCK"))return json({error:"재고가 부족합니다. 상품 수량을 다시 확인해 주세요."},409);if(message.includes("COUPON_UNAVAILABLE"))return json({error:"쿠폰 사용 조건이 변경되었습니다. 다시 확인해 주세요."},409);return json({error:"주문 저장 중 오류가 발생했습니다."},500);}
  }
  if(p==="/api/orders"&&m==="GET"){
   const user=await userFor(req,env);if(!user)return json({error:"로그인이 필요합니다."},401);
@@ -238,8 +248,7 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   const id=decodeURIComponent(p.slice("/api/admin/orders/".length)),d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);
   const allowed=["pending_payment","paid","preparing","shipped","delivered","cancelled","refunded"],status=String(d.status||"");
   if(!allowed.includes(status))return json({error:"허용되지 않은 주문 상태입니다."},400);
-  const r=await env.DB.prepare("UPDATE orders SET status=? WHERE id=?").bind(status,id).run();
-  return r.meta.changes?json({ok:true}):json({error:"주문을 찾을 수 없습니다."},404);
+  try{const r=await env.DB.prepare("UPDATE orders SET status=? WHERE id=?").bind(status,id).run();return r.meta.changes?json({ok:true}):json({error:"주문을 찾을 수 없습니다."},404);}catch(err){const message=String(err);if(message.includes("INSUFFICIENT_STOCK"))return json({error:"취소된 주문을 다시 진행할 재고가 부족합니다."},409);return json({error:"주문 상태를 변경하지 못했습니다."},500);}
  }
 
  if(p==="/api/admin/users"&&m==="GET"){
