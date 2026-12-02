@@ -15,7 +15,7 @@ async function tokenHash(token:string){const digest=await crypto.subtle.digest("
 async function newSession(userId:string,env:Env){const token=b64(crypto.getRandomValues(new Uint8Array(32)));const hash=await tokenHash(token);const expires=new Date(Date.now()+7*86400000).toISOString();await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(uid(),userId,hash,expires).run();return token;}
 function getCookie(req:Request,name:string){return (req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1)||"";}
 async function readBody(req:Request){const len=Number(req.headers.get("content-length")||0);if(len>100000)return null;try{return await req.json() as Record<string,unknown>}catch{return null}}
-async function userFor(req:Request,env:Env){const token=getCookie(req,"sb_session");if(!token)return null;const hash=await tokenHash(token);return await env.DB.prepare("SELECT u.id,u.email,u.name,u.role,u.password_hash FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND datetime(s.expires_at)>CURRENT_TIMESTAMP").bind(hash).first<UserRow>();}
+async function userFor(req:Request,env:Env){const token=getCookie(req,"sb_session");if(!token)return null;const hash=await tokenHash(token);return await env.DB.prepare("SELECT u.id,u.email,u.name,u.role,u.password_hash FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND datetime(s.expires_at)>CURRENT_TIMESTAMP AND u.status='active'").bind(hash).first<UserRow>();}
 function productOut(p:ProductRow){let sizes:string[]=[];try{sizes=JSON.parse(p.sizes_json||"[]")}catch{}return {...p,category:String(p.category_id||"").replace("cat-","").toUpperCase(),sizes};}
 async function geminiJson(env:Env,prompt:string){
  if(!env.GEMINI_API_KEY)throw new Error('Cloudflare Workers 변수 GEMINI_API_KEY가 설정되지 않았습니다.');
@@ -56,7 +56,7 @@ return json({user:{id,email,name,role:"customer"}},201,{"set-cookie":sessionCook
 console.error("STYLEBOSS_REGISTER_ERROR",stage,err);
 return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."},500);
 }}
- if(p==="/api/auth/login"&&m==="POST"){try{const d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const email=String(d.email||"").trim().toLowerCase(),pw=String(d.password||"");const user=await env.DB.prepare("SELECT id,email,name,role,password_hash FROM users WHERE email=?").bind(email).first<UserRow>();if(!user||!await verifyPassword(pw,user.password_hash))return json({error:"이메일 또는 비밀번호를 확인해 주세요."},401);const token=await newSession(user.id,env);return json({user:{id:user.id,email:user.email,name:user.name,role:user.role}},200,{"set-cookie":sessionCookie(token)});}catch(err){console.error("STYLEBOSS_LOGIN_ERROR",err);return json({error:"로그인 처리 중 서버 오류가 발생했습니다."},500);}}
+ if(p==="/api/auth/login"&&m==="POST"){try{const d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const email=String(d.email||"").trim().toLowerCase(),pw=String(d.password||"");const user=await env.DB.prepare("SELECT id,email,name,role,password_hash FROM users WHERE email=? AND status='active'").bind(email).first<UserRow>();if(!user||!await verifyPassword(pw,user.password_hash))return json({error:"이메일 또는 비밀번호를 확인해 주세요."},401);const token=await newSession(user.id,env);return json({user:{id:user.id,email:user.email,name:user.name,role:user.role}},200,{"set-cookie":sessionCookie(token)});}catch(err){console.error("STYLEBOSS_LOGIN_ERROR",err);return json({error:"로그인 처리 중 서버 오류가 발생했습니다."},500);}}
  if(p==="/api/auth/logout"&&m==="POST"){const token=getCookie(req,"sb_session");if(token)await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await tokenHash(token)).run();return json({ok:true},200,{"set-cookie":expiredCookie});}
  if(p==="/api/auth/me"&&m==="GET"){const user=await userFor(req,env);return user?json({user:{id:user.id,email:user.email,name:user.name,role:user.role}}):json({user:null});}
  if(p==="/api/admin/bootstrap"&&m==="POST"){const n=await env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE role='admin'").first<{count:number}>();if((n?.count||0)>0)return json({error:"관리자 계정이 이미 생성되어 있습니다."},409);const d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const email=String(d.email||"").trim().toLowerCase(),name=String(d.name||"").trim(),pw=String(d.password||"");if(!/^\S+@\S+\.\S+$/.test(email)||!name||pw.length<8||pw.length>128)return json({error:"관리자 이메일과 이름을 확인하고 비밀번호는 8자 이상 설정해 주세요."},400);const id=uid(),ph=await hashPassword(pw);await env.DB.prepare("INSERT INTO users(id,email,password_hash,name,role) VALUES(?,?,?,?,'admin')").bind(id,email,ph,name).run();const token=await newSession(id,env);return json({ok:true,user:{id,email,name,role:"admin"}},201,{"set-cookie":sessionCookie(token)});}
@@ -75,7 +75,12 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
    return json({title:String(raw.title||"STYLEBOSS AI 코디"),summary:String(raw.summary||"요청하신 취향을 반영한 코디입니다.").slice(0,500),styling_tip:String(raw.styling_tip||"").slice(0,800),follow_up_question:String(raw.follow_up_question||"선호하는 색상이나 핏이 더 있나요?").slice(0,240),recommendations});
   }catch(err){console.error("STYLEBOSS_STYLIST_ERROR",err);return json({error:err instanceof Error?err.message:"AI 스타일 추천에 실패했습니다."},502);}
  }
- if(p==="/api/products"&&m==="GET"){const cat=u.searchParams.get("category"),q=u.searchParams.get("q"),sort=u.searchParams.get("sort");let sql="SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products WHERE active=1";const args:(string|number)[]=[];if(cat&&cat!=="ALL"){sql+=" AND category_id=?";args.push(cat.startsWith("cat-")?cat:"cat-"+cat.toLowerCase());}if(q){sql+=" AND (name LIKE ? OR description LIKE ?)";args.push("%"+q.slice(0,80)+"%","%"+q.slice(0,80)+"%");}sql+=" ORDER BY "+(sort==="price_asc"?"price ASC,":sort==="price_desc"?"price DESC,":"featured DESC,")+" created_at DESC LIMIT 100";const rows=await env.DB.prepare(sql).bind(...args).all<ProductRow>();return json({products:rows.results.map(productOut)});}
+ if(p==="/api/campaigns"&&m==="GET"){
+  const rows=await env.DB.prepare("SELECT id,campaign_title,subtitle,editorial_intro,banner_headline,banner_copy,image_url,link_url,seo_title,seo_description,product_ids_json,published_at FROM campaigns WHERE status='published' ORDER BY is_featured DESC,sort_order ASC,published_at DESC LIMIT 12").all<any>();
+  const campaigns=await Promise.all(rows.results.map(async(c:any)=>{let ids:string[]=[];try{ids=JSON.parse(c.product_ids_json||"[]")}catch{};const products=ids.length?await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description FROM products WHERE active=1 AND id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all<ProductRow>():{results:[]};const byId=new Map((products.results||[]).map((x:any)=>[x.id,productOut(x)]));return {...c,products:ids.map(id=>byId.get(id)).filter(Boolean)};}));
+  return json({campaigns});
+ }
+  if(p==="/api/products"&&m==="GET"){const cat=u.searchParams.get("category"),q=u.searchParams.get("q"),sort=u.searchParams.get("sort");let sql="SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products WHERE active=1";const args:(string|number)[]=[];if(cat&&cat!=="ALL"){sql+=" AND category_id=?";args.push(cat.startsWith("cat-")?cat:"cat-"+cat.toLowerCase());}if(q){sql+=" AND (name LIKE ? OR description LIKE ?)";args.push("%"+q.slice(0,80)+"%","%"+q.slice(0,80)+"%");}sql+=" ORDER BY "+(sort==="price_asc"?"price ASC,":sort==="price_desc"?"price DESC,":"featured DESC,")+" created_at DESC LIMIT 100";const rows=await env.DB.prepare(sql).bind(...args).all<ProductRow>();return json({products:rows.results.map(productOut)});}
  if(p.startsWith("/api/products/")&&m==="GET"){const key=decodeURIComponent(p.slice(14));const item=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products WHERE active=1 AND (id=? OR slug=?)").bind(key,key).first<ProductRow>();return item?json({product:productOut(item)}):json({error:"상품을 찾을 수 없습니다."},404);}
 
  if(p==="/api/orders"&&m==="POST"){
@@ -125,7 +130,35 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
    return json({summary:{...summary,member_count:member?.count||0,active_products:product?.count||0,total_stock_units:stock?.total_stock_units||0,low_stock_count:stock?.low_stock_count||0,out_of_stock_count:stock?.out_of_stock_count||0},daily:daily.results,best_sellers:best.results,low_stock:low.results,inventory:inventory.results});
   }catch(err){console.error("STYLEBOSS_ANALYTICS_ERROR",err);return json({error:"운영 통계를 불러오지 못했습니다."},500);}
  }
- if(p==="/api/admin/ai/campaign"&&m==="POST"){
+ if(p==="/api/admin/campaigns"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const rows=await env.DB.prepare("SELECT * FROM campaigns WHERE status<>'archived' ORDER BY is_featured DESC,sort_order ASC,created_at DESC").all<any>();
+  return json({campaigns:rows.results.map((c:any)=>{let product_ids:string[]=[];try{product_ids=JSON.parse(c.product_ids_json||"[]")}catch{}return {...c,product_ids};})});
+ }
+ if(p==="/api/admin/campaigns"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const d=await readBody(req);if(!d)return json({error:"기획전 내용을 확인해 주세요."},400);
+  const title=String(d.campaign_title||"").trim(),status=String(d.status||"draft"),ids=Array.isArray(d.product_ids)?d.product_ids.map(String).slice(0,8):[];
+  if(!title||title.length>180||!["draft","published"].includes(status))return json({error:"기획전 제목 또는 공개 상태를 확인해 주세요."},400);
+  const exists=ids.length?await env.DB.prepare("SELECT id FROM products WHERE active=1 AND id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all<any>():{results:[]};const validIds=ids.filter(x=>exists.results.some((p:any)=>p.id===x));
+  const id=uid();await env.DB.prepare("INSERT INTO campaigns(id,campaign_title,subtitle,editorial_intro,banner_headline,banner_copy,image_url,link_url,sns_caption,seo_title,seo_description,product_ids_json,status,is_featured,sort_order,published_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,title,String(d.subtitle||""),String(d.editorial_intro||""),String(d.banner_headline||""),String(d.banner_copy||""),String(d.image_url||""),String(d.link_url||"#shop"),String(d.sns_caption||""),String(d.seo_title||title),String(d.seo_description||""),JSON.stringify(validIds),status,Number(d.is_featured)?1:0,Math.max(0,Number(d.sort_order)||0),status==="published"?new Date().toISOString():null).run();
+  return json({ok:true,id,status},201);
+ }
+ if(p.startsWith("/api/admin/campaigns/")&&m==="PUT"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const id=decodeURIComponent(p.slice("/api/admin/campaigns/".length)),d=await readBody(req);if(!d)return json({error:"기획전 내용을 확인해 주세요."},400);
+  const current=await env.DB.prepare("SELECT id,status FROM campaigns WHERE id=? AND status<>'archived'").bind(id).first<any>();if(!current)return json({error:"기획전을 찾을 수 없습니다."},404);
+  const title=String(d.campaign_title||"").trim(),status=String(d.status||current.status),ids=Array.isArray(d.product_ids)?d.product_ids.map(String).slice(0,8):[];
+  if(!title||title.length>180||!["draft","published"].includes(status))return json({error:"기획전 제목 또는 공개 상태를 확인해 주세요."},400);
+  const exists=ids.length?await env.DB.prepare("SELECT id FROM products WHERE active=1 AND id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all<any>():{results:[]};const validIds=ids.filter(x=>exists.results.some((p:any)=>p.id===x));
+  await env.DB.prepare("UPDATE campaigns SET campaign_title=?,subtitle=?,editorial_intro=?,banner_headline=?,banner_copy=?,image_url=?,link_url=?,sns_caption=?,seo_title=?,seo_description=?,product_ids_json=?,status=?,is_featured=?,sort_order=?,published_at=CASE WHEN ?='published' THEN COALESCE(published_at,?) ELSE NULL END,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(title,String(d.subtitle||""),String(d.editorial_intro||""),String(d.banner_headline||""),String(d.banner_copy||""),String(d.image_url||""),String(d.link_url||"#shop"),String(d.sns_caption||""),String(d.seo_title||title),String(d.seo_description||""),JSON.stringify(validIds),status,Number(d.is_featured)?1:0,Math.max(0,Number(d.sort_order)||0),status,new Date().toISOString(),id).run();
+  return json({ok:true,id,status});
+ }
+ if(p.startsWith("/api/admin/campaigns/")&&m==="DELETE"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const id=decodeURIComponent(p.slice("/api/admin/campaigns/".length));const r=await env.DB.prepare("UPDATE campaigns SET status='archived',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id).run();return r.meta.changes?json({ok:true}):json({error:"기획전을 찾을 수 없습니다."},404);
+ }
+  if(p==="/api/admin/ai/campaign"&&m==="POST"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
   try{const d=await readBody(req),theme=String(d?.theme||"").trim(),season=String(d?.season||"").trim(),category=String(d?.category||"ALL");if(!theme||theme.length>160)return json({error:"기획전 주제를 160자 이내로 입력해 주세요."},400);
    const rows=category!=="ALL"?await env.DB.prepare("SELECT id,name,category_id,price,color,description FROM products WHERE active=1 AND category_id=? ORDER BY featured DESC,created_at DESC LIMIT 60").bind(category).all<any>():await env.DB.prepare("SELECT id,name,category_id,price,color,description FROM products WHERE active=1 ORDER BY featured DESC,created_at DESC LIMIT 60").all<any>();
@@ -151,16 +184,45 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
 
  if(p==="/api/admin/users"&&m==="GET"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
-  const rows=await env.DB.prepare("SELECT id,email,name,role,created_at FROM users ORDER BY created_at DESC LIMIT 500").all<any>();
-  return json({users:rows.results});
+  const rows=await env.DB.prepare("SELECT id,email,name,role,status,created_at,updated_at FROM users WHERE status<>'deleted' ORDER BY created_at DESC LIMIT 1000").all<any>();
+  const totals=await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN role='admin' THEN 1 ELSE 0 END) AS admins,SUM(CASE WHEN status='suspended' THEN 1 ELSE 0 END) AS suspended FROM users WHERE status<>'deleted'").first<any>();
+  return json({users:rows.results,summary:{total:totals?.total||0,admins:totals?.admins||0,suspended:totals?.suspended||0}});
  }
  if(p.startsWith("/api/admin/users/")&&m==="PATCH"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
-  const id=decodeURIComponent(p.slice("/api/admin/users/".length)),d=await readBody(req),role=String(d?.role||"");
+  const id=decodeURIComponent(p.slice("/api/admin/users/".length)),d=await readBody(req);if(!d)return json({error:"올바른 요청입니다."},400);
+  const current=await env.DB.prepare("SELECT id,role,status FROM users WHERE id=?").bind(id).first<any>();
+  if(!current)return json({error:"회원을 찾을 수 없습니다."},404);
+  const name=d.name===undefined?null:String(d.name).trim(),email=d.email===undefined?null:String(d.email).trim().toLowerCase(),role=d.role===undefined?current.role:String(d.role),status=d.status===undefined?current.status:String(d.status);
+  if(name!==null&&(!name||name.length>60))return json({error:"이름은 1~60자로 입력해 주세요."},400);
+  if(email!==null&&!/^\S+@\S+\.\S+$/.test(email))return json({error:"이메일 형식을 확인해 주세요."},400);
   if(!["customer","admin"].includes(role))return json({error:"올바르지 않은 권한입니다."},400);
-  if(id===actor.id&&role!=="admin")return json({error:"현재 로그인한 본인의 관리자 권한은 여기서 해제할 수 없습니다."},400);
-  const result=await env.DB.prepare("UPDATE users SET role=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(role,id).run();
-  return result.meta.changes?json({ok:true}):json({error:"회원을 찾을 수 없습니다."},404);
+  if(!["active","suspended"].includes(status))return json({error:"올바르지 않은 회원 상태입니다."},400);
+  if(id===actor.id&&(role!=="admin"||status!=="active"))return json({error:"현재 로그인한 본인의 관리자 권한과 계정 상태는 변경할 수 없습니다."},400);
+  if(current.role==="admin"&&role!=="admin"){
+   const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE role='admin' AND status='active'").first<any>();
+   if(Number(count?.count||0)<=1)return json({error:"마지막 활성 관리자 권한은 해제할 수 없습니다."},400);
+  }
+  try{
+   const result=await env.DB.prepare("UPDATE users SET name=COALESCE(?,name),email=COALESCE(?,email),role=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(name,email,role,status,id).run();
+   return result.meta.changes?json({ok:true}):json({error:"변경된 내용이 없습니다."},404);
+  }catch(err){return json({error:"이메일이 이미 사용 중이거나 회원 정보를 저장하지 못했습니다."},409);}
+ }
+ if(p.startsWith("/api/admin/users/")&&m==="DELETE"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const id=decodeURIComponent(p.slice("/api/admin/users/".length));
+  if(id===actor.id)return json({error:"현재 로그인한 관리자 계정은 삭제할 수 없습니다."},400);
+  const target=await env.DB.prepare("SELECT id,role FROM users WHERE id=? AND status<>'deleted'").bind(id).first<any>();
+  if(!target)return json({error:"회원을 찾을 수 없습니다."},404);
+  if(target.role==="admin"){
+   const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE role='admin' AND status='active'").first<any>();
+   if(Number(count?.count||0)<=1)return json({error:"마지막 활성 관리자 계정은 삭제할 수 없습니다."},400);
+  }
+  await env.DB.batch([
+   env.DB.prepare("UPDATE users SET status='deleted',email='deleted+'||id||'@invalid.styleboss',name='탈퇴 회원',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id),
+   env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(id)
+  ]);
+  return json({ok:true});
  }
  if(p==="/api/admin/ai/products/generate"&&m==="POST"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
