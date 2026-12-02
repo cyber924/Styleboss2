@@ -116,6 +116,66 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   return json({orders});
  }
 
+
+ if(p==="/api/admin/sales"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const from=u.searchParams.get("from")||new Date(Date.now()-29*86400000).toISOString().slice(0,10),to=u.searchParams.get("to")||new Date().toISOString().slice(0,10);
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(from)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(to)||from>to)return json({error:"조회 기간을 확인해 주세요."},400);
+  try{
+   const range="date(o.created_at) BETWEEN ? AND ?";
+   const summary=await env.DB.prepare("SELECT COUNT(*) AS order_count,COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN o.total ELSE 0 END),0) AS order_sales,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN o.total ELSE 0 END),0) AS confirmed_sales,COALESCE(SUM(CASE WHEN o.status='pending_payment' THEN o.total ELSE 0 END),0) AS pending_sales,COALESCE(SUM(CASE WHEN o.status IN ('cancelled','refunded') THEN o.total ELSE 0 END),0) AS cancelled_sales,COALESCE(SUM(CASE WHEN o.status='refunded' THEN o.total ELSE 0 END),0) AS refunded_sales FROM orders o WHERE "+range).bind(from,to).first<any>();
+   const daily=await env.DB.prepare("SELECT date(o.created_at) AS day,COUNT(*) AS orders,COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN o.total ELSE 0 END),0) AS order_sales,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN o.total ELSE 0 END),0) AS confirmed_sales FROM orders o WHERE "+range+" GROUP BY date(o.created_at) ORDER BY day").bind(from,to).all<any>();
+   const products=await env.DB.prepare("SELECT oi.product_id,oi.product_name,SUM(oi.quantity) AS units,SUM(oi.quantity*oi.unit_price) AS sales FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE date(o.created_at) BETWEEN ? AND ? AND o.status NOT IN ('cancelled','refunded') GROUP BY oi.product_id,oi.product_name ORDER BY sales DESC LIMIT 100").bind(from,to).all<any>();
+   const categories=await env.DB.prepare("SELECT p.category_id AS category,SUM(oi.quantity) AS units,SUM(oi.quantity*oi.unit_price) AS sales FROM order_items oi JOIN orders o ON o.id=oi.order_id LEFT JOIN products p ON p.id=oi.product_id WHERE date(o.created_at) BETWEEN ? AND ? AND o.status NOT IN ('cancelled','refunded') GROUP BY p.category_id ORDER BY sales DESC").bind(from,to).all<any>();
+   const recent=await env.DB.prepare("SELECT o.id,o.order_number,o.status,o.total,o.created_at,u.name AS customer_name,u.email AS customer_email FROM orders o JOIN users u ON u.id=o.user_id WHERE date(o.created_at) BETWEEN ? AND ? ORDER BY o.created_at DESC LIMIT 100").bind(from,to).all<any>();
+   return json({from,to,summary,daily:daily.results,products:products.results,categories:categories.results,recent:recent.results});
+  }catch(err){console.error("STYLEBOSS_SALES_ERROR",err);return json({error:"매출 데이터를 불러오지 못했습니다."},500);}
+ }
+ if(p==="/api/admin/inventory"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const rows=await env.DB.prepare("SELECT p.id,p.name,p.category_id,p.image_url,p.stock,p.price,COALESCE((SELECT SUM(oi.quantity) FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE oi.product_id=p.id AND o.status NOT IN ('cancelled','refunded')),0) AS ordered_units FROM products p WHERE p.active=1 ORDER BY p.stock ASC,p.name ASC").all<any>();
+  return json({products:rows.results});
+ }
+ if(p.startsWith("/api/admin/inventory/")&&m==="PATCH"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const id=decodeURIComponent(p.slice("/api/admin/inventory/".length)),d=await readBody(req),delta=Number(d?.delta),note=String(d?.note||"관리자 재고 조정").slice(0,200);
+  if(!Number.isInteger(delta)||delta===0||Math.abs(delta)>100000)return json({error:"재고 변경 수량을 확인해 주세요."},400);
+  const product=await env.DB.prepare("SELECT id,stock FROM products WHERE id=? AND active=1").bind(id).first<any>();
+  if(!product)return json({error:"상품을 찾을 수 없습니다."},404);
+  if(Number(product.stock)+delta<0)return json({error:"재고는 0개 미만이 될 수 없습니다."},400);
+  await env.DB.batch([
+   env.DB.prepare("UPDATE products SET stock=stock+?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(delta,id),
+   env.DB.prepare("INSERT INTO inventory_movements(id,product_id,delta,reason,reference_id,created_by) VALUES(?,?,?,?,'manual',?)").bind(uid(),id,delta,note,actor.id)
+  ]);
+  return json({ok:true,stock:Number(product.stock)+delta});
+ }
+ if(p==="/api/admin/crm"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const rows=await env.DB.prepare("SELECT u.id,u.name,u.email,u.created_at,COUNT(o.id) AS order_count,COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN o.total ELSE 0 END),0) AS order_value,MAX(o.created_at) AS last_order FROM users u LEFT JOIN orders o ON o.user_id=u.id WHERE u.status='active' OR u.status IS NULL GROUP BY u.id ORDER BY order_value DESC,u.created_at DESC LIMIT 500").all<any>();
+  const summary=await env.DB.prepare("SELECT COUNT(*) AS active_members,SUM(CASE WHEN date(created_at)>=date('now','-29 days') THEN 1 ELSE 0 END) AS new_members FROM users WHERE status='active' OR status IS NULL").first<any>();
+  return json({customers:rows.results,summary});
+ }
+ if(p==="/api/admin/coupons"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const rows=await env.DB.prepare("SELECT id,code,discount_type,discount_value,min_order,expires_at,active,usage_limit,used_count,created_at FROM coupons ORDER BY created_at DESC").all<any>();
+  return json({coupons:rows.results});
+ }
+ if(p==="/api/admin/coupons"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const d=await readBody(req);if(!d)return json({error:"쿠폰 정보를 확인해 주세요."},400);
+  const code=String(d.code||"").trim().toUpperCase().replace(/[^A-Z0-9_-]/g,"").slice(0,40),type=String(d.discount_type||"fixed"),value=Number(d.discount_value),minimum=Math.max(0,Number(d.min_order)||0),limit=d.usage_limit===""||d.usage_limit==null?null:Number(d.usage_limit),expiry=d.expires_at?String(d.expires_at):null;
+  if(!code||!["fixed","percent"].includes(type)||!Number.isInteger(value)||value<1||(type==="percent"&&value>100)||!Number.isInteger(minimum)||minimum<0||(limit!==null&&(!Number.isInteger(limit)||limit<1)))return json({error:"쿠폰 코드, 할인 금액, 최소 주문 및 사용 한도를 확인해 주세요."},400);
+  try{const id=uid();await env.DB.prepare("INSERT INTO coupons(id,code,discount_type,discount_value,min_order,expires_at,active,usage_limit,used_count) VALUES(?,?,?,?,?,?,1,?,0)").bind(id,code,type,value,minimum,expiry,limit).run();return json({ok:true,id},201);}catch{return json({error:"이미 사용 중인 쿠폰 코드입니다."},409);}
+ }
+ if(p.startsWith("/api/admin/coupons/")&&m==="PATCH"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const id=decodeURIComponent(p.slice("/api/admin/coupons/".length)),d=await readBody(req);
+  const active=Number(d?.active)?1:0;const r=await env.DB.prepare("UPDATE coupons SET active=? WHERE id=?").bind(active,id).run();return r.meta.changes?json({ok:true}):json({error:"쿠폰을 찾을 수 없습니다."},404);
+ }
+ if(p.startsWith("/api/admin/coupons/")&&m==="DELETE"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const id=decodeURIComponent(p.slice("/api/admin/coupons/".length));const r=await env.DB.prepare("DELETE FROM coupons WHERE id=?").bind(id).run();return r.meta.changes?json({ok:true}):json({error:"쿠폰을 찾을 수 없습니다."},404);
+ }
  if(p==="/api/admin/analytics"&&m==="GET"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},401);
   try{
@@ -176,7 +236,7 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
  if(p.startsWith("/api/admin/orders/")&&m==="PATCH"){
   const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);
   const id=decodeURIComponent(p.slice("/api/admin/orders/".length)),d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);
-  const allowed=["pending_payment","paid","preparing","shipped","delivered","cancelled"],status=String(d.status||"");
+  const allowed=["pending_payment","paid","preparing","shipped","delivered","cancelled","refunded"],status=String(d.status||"");
   if(!allowed.includes(status))return json({error:"허용되지 않은 주문 상태입니다."},400);
   const r=await env.DB.prepare("UPDATE orders SET status=? WHERE id=?").bind(status,id).run();
   return r.meta.changes?json({ok:true}):json({error:"주문을 찾을 수 없습니다."},404);
