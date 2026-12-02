@@ -51,6 +51,39 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
  if(p==="/api/categories"&&m==="GET"){const rows=await env.DB.prepare("SELECT id,name,slug,sort_order FROM categories WHERE active=1 ORDER BY sort_order").all();return json({categories:rows.results});}
  if(p==="/api/products"&&m==="GET"){const cat=u.searchParams.get("category"),q=u.searchParams.get("q"),sort=u.searchParams.get("sort");let sql="SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products WHERE active=1";const args:(string|number)[]=[];if(cat&&cat!=="ALL"){sql+=" AND category_id=?";args.push(cat.startsWith("cat-")?cat:"cat-"+cat.toLowerCase());}if(q){sql+=" AND (name LIKE ? OR description LIKE ?)";args.push("%"+q.slice(0,80)+"%","%"+q.slice(0,80)+"%");}sql+=" ORDER BY "+(sort==="price_asc"?"price ASC,":sort==="price_desc"?"price DESC,":"featured DESC,")+" created_at DESC LIMIT 100";const rows=await env.DB.prepare(sql).bind(...args).all<ProductRow>();return json({products:rows.results.map(productOut)});}
  if(p.startsWith("/api/products/")&&m==="GET"){const key=decodeURIComponent(p.slice(14));const item=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products WHERE active=1 AND (id=? OR slug=?)").bind(key,key).first<ProductRow>();return item?json({product:productOut(item)}):json({error:"상품을 찾을 수 없습니다."},404);}
+
+ if(p==="/api/orders"&&m==="POST"){
+  const user=await userFor(req,env);if(!user)return json({error:"로그인이 필요합니다."},401);
+  const d=await readBody(req);if(!d)return json({error:"주문 정보가 올바르지 않습니다."},400);
+  const recipient=String(d.recipient||"").trim(),phone=String(d.phone||"").trim(),postal=String(d.postal_code||"").trim(),address1=String(d.address1||"").trim(),address2=String(d.address2||"").trim();
+  const items=Array.isArray(d.items)?d.items:[];
+  if(!recipient||recipient.length>60||!phone||phone.length>30||!postal||postal.length>12||!address1||address1.length>240||address2.length>240||items.length<1||items.length>30)return json({error:"배송 정보와 주문 상품을 확인해 주세요."},400);
+  const normalized=items.map((x:any)=>({id:String(x.product_id||""),size:String(x.size||"").slice(0,30),quantity:Number(x.quantity)}));
+  if(normalized.some((x:any)=>!x.id||!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>10))return json({error:"상품 수량을 확인해 주세요."},400);
+  try{
+   let subtotal=0;const orderItems:any[]=[];
+   for(const item of normalized){
+    const product=await env.DB.prepare("SELECT id,name,price,image_url,color,stock,active,sizes_json FROM products WHERE id=?").bind(item.id).first<any>();
+    if(!product||!product.active)return json({error:"판매가 종료되었거나 찾을 수 없는 상품이 있습니다."},409);
+    if(product.stock<item.quantity)return json({error:product.name+" 재고가 부족합니다. 현재 재고: "+product.stock},409);
+    let sizes:string[]=[];try{sizes=JSON.parse(product.sizes_json||"[]")}catch{}
+    if(sizes.length&&!sizes.includes(item.size))return json({error:product.name+"의 사이즈 선택을 확인해 주세요."},400);
+    subtotal+=product.price*item.quantity;
+    orderItems.push({id:uid(),product_id:product.id,product_name:product.name,image_url:product.image_url||"",size:item.size,color:product.color||"",quantity:item.quantity,unit_price:product.price});
+   }
+   if(!Number.isSafeInteger(subtotal)||subtotal>100000000)return json({error:"주문 금액을 확인해 주세요."},400);
+   const shipping=subtotal>=70000?0:3000,total=subtotal+shipping,id=uid(),orderNumber="SB"+new Date().toISOString().slice(0,10).replace(/-/g,"")+uid().slice(0,6).toUpperCase();
+   const statements=[env.DB.prepare("INSERT INTO orders(id,user_id,order_number,status,subtotal,shipping_fee,discount,total,recipient,phone,postal_code,address1,address2) VALUES(?,?,?,'pending_payment',?,?,0,?,?,?,?,?,?)").bind(id,user.id,orderNumber,subtotal,shipping,total,recipient,phone,postal,address1,address2),...orderItems.map((x:any)=>env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,product_name,image_url,size,color,quantity,unit_price) VALUES(?,?,?,?,?,?,?,?,?)").bind(x.id,id,x.product_id,x.product_name,x.image_url,x.size,x.color,x.quantity,x.unit_price))];
+   await env.DB.batch(statements);
+   return json({ok:true,order:{id,order_number:orderNumber,status:"pending_payment",subtotal,shipping_fee:shipping,total,items:orderItems}},201);
+  }catch(err){console.error("STYLEBOSS_ORDER_CREATE_ERROR",err);return json({error:"주문 저장 중 오류가 발생했습니다."},500);}
+ }
+ if(p==="/api/orders"&&m==="GET"){
+  const user=await userFor(req,env);if(!user)return json({error:"로그인이 필요합니다."},401);
+  const rows=await env.DB.prepare("SELECT id,order_number,status,subtotal,shipping_fee,discount,total,recipient,phone,postal_code,address1,address2,created_at,paid_at FROM orders WHERE user_id=? ORDER BY created_at DESC LIMIT 50").bind(user.id).all<any>();
+  const orders=await Promise.all(rows.results.map(async(o:any)=>{const it=await env.DB.prepare("SELECT product_id,product_name,image_url,size,color,quantity,unit_price FROM order_items WHERE order_id=?").bind(o.id).all<any>();return {...o,items:it.results};}));
+  return json({orders});
+ }
  if(p==="/api/admin/products"&&m==="GET"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const rows=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products ORDER BY created_at DESC LIMIT 300").all<ProductRow>();return json({products:rows.results.map(productOut)});}
  if(p==="/api/admin/products"&&m==="POST"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const name=String(d.name||"").trim(),cat=String(d.category_id||""),price=Number(d.price),slug=String(d.slug||"").trim()||name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+uid().slice(0,6);if(!name||name.length>160||!["cat-new","cat-women","cat-men","cat-acc"].includes(cat)||!Number.isSafeInteger(price)||price<0)return json({error:"상품명, 카테고리, 가격을 확인해 주세요."},400);const id=uid();await env.DB.prepare("INSERT INTO products(id,category_id,name,slug,description,price,compare_at_price,image_url,badge,color,sizes_json,stock,featured,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)").bind(id,cat,name,slug,String(d.description||""),price,d.compare_at_price==null?null:Number(d.compare_at_price),String(d.image_url||""),d.badge?String(d.badge):null,d.color?String(d.color):null,JSON.stringify(Array.isArray(d.sizes)?d.sizes:[]),Math.max(0,Number(d.stock)||0),d.featured?1:0).run();return json({ok:true,id},201);}
  if(p.startsWith("/api/admin/products/")&&m==="PUT"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const id=decodeURIComponent(p.slice("/api/admin/products/".length)),d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const name=String(d.name||"").trim(),cat=String(d.category_id||""),price=Number(d.price);if(!name||!["cat-new","cat-women","cat-men","cat-acc"].includes(cat)||!Number.isSafeInteger(price)||price<0)return json({error:"상품명, 카테고리, 가격을 확인해 주세요."},400);const r=await env.DB.prepare("UPDATE products SET category_id=?,name=?,description=?,price=?,compare_at_price=?,image_url=?,badge=?,color=?,sizes_json=?,stock=?,featured=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(cat,name,String(d.description||""),price,d.compare_at_price==null?null:Number(d.compare_at_price),String(d.image_url||""),d.badge?String(d.badge):null,d.color?String(d.color):null,JSON.stringify(Array.isArray(d.sizes)?d.sizes:[]),Math.max(0,Number(d.stock)||0),d.featured?1:0,d.active===false?0:1,id).run();return r.meta.changes?json({ok:true}):json({error:"상품을 찾을 수 없습니다."},404);}
