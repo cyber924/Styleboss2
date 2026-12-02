@@ -62,3 +62,5 @@
 .stylist-result-actions>span{font-size:9px;color:#999}
 .stylist-result-actions>button{background:#242420;color:white;border:0;padding:13px 17px;font-size:9px;white-space:nowrap}
 @media(max-width:760px){.stylist-section{padding:65px 18px}.stylist-heading{align-items:flex-start;flex-direction:column;gap:18px}.stylist-workspace{padding:18px}.stylist-products{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stylist-product-info{padding:11px}.stylist-result-head h3{font-size:21px}.stylist-result-actions{align-items:flex-start;flex-direction:column}.stylist-chips{align-items:flex-start}.stylist-chips>span{width:100%}}
+
+.product-status{display:inline-block;margin-left:8px;padding:4px 6px;font-size:8px;font-weight:400;letter-spacing:.04em;vertical-align:middle}.product-status.live{background:#e9eee7;color:#52664f}.product-status.paused{background:#f2e8e5;color:#9b5a4f}
