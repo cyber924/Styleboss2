@@ -10,7 +10,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "styleboss2"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "9aa97104-f6b0-492e-8379-474945c1dab8"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
