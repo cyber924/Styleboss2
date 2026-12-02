@@ -111,6 +111,27 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   return json({orders});
  }
 
+ if(p==="/api/admin/analytics"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},401);
+  try{
+   const summary=await env.DB.prepare("SELECT COUNT(*) AS total_orders,COALESCE(SUM(CASE WHEN status IN ('paid','preparing','shipped','delivered') THEN total ELSE 0 END),0) AS confirmed_revenue,SUM(CASE WHEN status='pending_payment' THEN 1 ELSE 0 END) AS pending_orders,SUM(CASE WHEN status='delivered' THEN 1 ELSE 0 END) AS delivered_orders FROM orders").first<any>();
+   const member=await env.DB.prepare("SELECT COUNT(*) AS count FROM users").first<any>();
+   const product=await env.DB.prepare("SELECT COUNT(*) AS count FROM products WHERE active=1").first<any>();
+   const daily=await env.DB.prepare("SELECT date(created_at) AS day,COUNT(*) AS orders,COALESCE(SUM(CASE WHEN status IN ('paid','preparing','shipped','delivered') THEN total ELSE 0 END),0) AS revenue FROM orders WHERE created_at>=datetime('now','-6 days') GROUP BY date(created_at) ORDER BY day").all<any>();
+   const best=await env.DB.prepare("SELECT product_id,product_name,SUM(quantity) AS units,SUM(quantity*unit_price) AS sales FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status IN ('paid','preparing','shipped','delivered') GROUP BY product_id,product_name ORDER BY units DESC LIMIT 5").all<any>();
+   const low=await env.DB.prepare("SELECT id,name,stock,image_url FROM products WHERE active=1 AND stock<=5 ORDER BY stock ASC LIMIT 10").all<any>();
+   return json({summary:{...summary,member_count:member?.count||0,active_products:product?.count||0},daily:daily.results,best_sellers:best.results,low_stock:low.results});
+  }catch(err){console.error("STYLEBOSS_ANALYTICS_ERROR",err);return json({error:"운영 통계를 불러오지 못했습니다."},500);}
+ }
+ if(p==="/api/admin/ai/campaign"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{const d=await readBody(req),theme=String(d?.theme||"").trim(),season=String(d?.season||"").trim(),category=String(d?.category||"ALL");if(!theme||theme.length>160)return json({error:"기획전 주제를 160자 이내로 입력해 주세요."},400);
+   const rows=await env.DB.prepare("SELECT id,name,category_id,price,color,description FROM products WHERE active=1 ORDER BY featured DESC,created_at DESC LIMIT 60").all<any>();
+   const result=await geminiJson(env,"너는 프리미엄 패션 브랜드의 콘텐츠 디렉터다. 아래 실제 상품 정보와 요청을 바탕으로 기획전 콘텐츠를 한국어 JSON으로 작성한다. 허위 소재/기능/할인/재고를 만들지 않는다. 형식 {campaign_title,subtitle,editorial_intro,banner_headline,banner_copy,sns_caption,seo_title,seo_description,product_ids:[실제 상품 id 최대 8개]}. 요청: "+JSON.stringify({theme,season,category})+" 실제 상품: "+JSON.stringify(rows.results));
+   const ids=Array.isArray(result.product_ids)?result.product_ids.filter((id:string)=>rows.results.some((p:any)=>p.id===id)).slice(0,8):[];
+   return json({campaign:{...result,product_ids:ids,products:rows.results.filter((p:any)=>ids.includes(p.id))}});
+  }catch(err){console.error("STYLEBOSS_CAMPAIGN_AI_ERROR",err);return json({error:err instanceof Error?err.message:"기획전 콘텐츠 생성에 실패했습니다."},502);}
+ }
  if(p==="/api/admin/orders"&&m==="GET"){
   const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);
   const rows=await env.DB.prepare("SELECT o.*,u.email AS customer_email FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.created_at DESC LIMIT 200").all<any>();
