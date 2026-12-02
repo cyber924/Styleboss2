@@ -5,21 +5,18 @@ Premium fashion commerce platform rebuilt for Cloudflare.
 ## Stack
 - React + Vite + TypeScript
 - Cloudflare Workers + D1
-- Cloudflare R2 for product media (binding configured separately)
+- Cloudflare R2 for product media
 - Gemini API through Worker secrets
-- Payment provider integration through verified server-side checkout/webhooks
-
-## Local development
-```bash
-npm install
-npm run dev
-```
+- Payment provider integration after provider credentials are configured
 
 ## Cloudflare setup
-1. Create a D1 database and update `database_id` in `wrangler.toml`.
-2. Run `npx wrangler d1 migrations apply styleboss2 --remote`.
-3. Configure Worker secrets: `JWT_SECRET`, `GEMINI_API_KEY`; configure payment secrets only after selecting a PG provider.
-4. Create an R2 bucket named `styleboss2-media` and bind it as `MEDIA`.
-5. Deploy with `npm run deploy`.
+1. D1 database name: `styleboss2`. Its ID is configured in `wrangler.toml`.
+2. Apply migrations: `npx wrangler d1 migrations apply styleboss2 --remote`.
+3. Create R2 bucket `styleboss2-media`.
+4. Set Worker secrets `JWT_SECRET` and `ADMIN_SETUP_TOKEN`.
+5. Deploy using `npm run deploy`.
 
-No legacy customer, order, or product data is imported. Seed products are demonstration catalog entries only.
+## Initial administrator
+POST `/api/admin/bootstrap` once with header `x-admin-setup-token` and JSON body containing email, name, and a password of at least 12 characters. The endpoint closes after the first administrator is created. Public registration can only create customer accounts.
+
+No legacy customer/order/product data is imported. Migration `0002_demo_catalog.sql` seeds eight sample products for initial storefront testing.
