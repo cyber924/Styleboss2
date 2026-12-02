@@ -1,5 +1,5 @@
 export interface Env {
-  DB: D1Database; ASSETS: Fetcher; MEDIA: R2Bucket; APP_ENV?: string;
+  DB: D1Database; ASSETS: Fetcher; APP_ENV?: string;
   JWT_SECRET: string; ADMIN_SETUP_TOKEN: string;
 }
 type UserRow={id:string;email:string;name:string;role:string;password_hash:string};
