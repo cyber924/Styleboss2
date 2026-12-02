@@ -84,6 +84,21 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   const orders=await Promise.all(rows.results.map(async(o:any)=>{const it=await env.DB.prepare("SELECT product_id,product_name,image_url,size,color,quantity,unit_price FROM order_items WHERE order_id=?").bind(o.id).all<any>();return {...o,items:it.results};}));
   return json({orders});
  }
+
+ if(p==="/api/admin/orders"&&m==="GET"){
+  const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);
+  const rows=await env.DB.prepare("SELECT o.*,u.email AS customer_email FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.created_at DESC LIMIT 200").all<any>();
+  const orders=await Promise.all(rows.results.map(async(o:any)=>{const it=await env.DB.prepare("SELECT product_id,product_name,image_url,size,color,quantity,unit_price FROM order_items WHERE order_id=?").bind(o.id).all<any>();return {...o,items:it.results};}));
+  return json({orders});
+ }
+ if(p.startsWith("/api/admin/orders/")&&m==="PATCH"){
+  const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);
+  const id=decodeURIComponent(p.slice("/api/admin/orders/".length)),d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);
+  const allowed=["pending_payment","paid","preparing","shipped","delivered","cancelled"],status=String(d.status||"");
+  if(!allowed.includes(status))return json({error:"허용되지 않은 주문 상태입니다."},400);
+  const r=await env.DB.prepare("UPDATE orders SET status=? WHERE id=?").bind(status,id).run();
+  return r.meta.changes?json({ok:true}):json({error:"주문을 찾을 수 없습니다."},404);
+ }
  if(p==="/api/admin/products"&&m==="GET"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const rows=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products ORDER BY created_at DESC LIMIT 300").all<ProductRow>();return json({products:rows.results.map(productOut)});}
  if(p==="/api/admin/products"&&m==="POST"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const name=String(d.name||"").trim(),cat=String(d.category_id||""),price=Number(d.price),slug=String(d.slug||"").trim()||name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+uid().slice(0,6);if(!name||name.length>160||!["cat-new","cat-women","cat-men","cat-acc"].includes(cat)||!Number.isSafeInteger(price)||price<0)return json({error:"상품명, 카테고리, 가격을 확인해 주세요."},400);const id=uid();await env.DB.prepare("INSERT INTO products(id,category_id,name,slug,description,price,compare_at_price,image_url,badge,color,sizes_json,stock,featured,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)").bind(id,cat,name,slug,String(d.description||""),price,d.compare_at_price==null?null:Number(d.compare_at_price),String(d.image_url||""),d.badge?String(d.badge):null,d.color?String(d.color):null,JSON.stringify(Array.isArray(d.sizes)?d.sizes:[]),Math.max(0,Number(d.stock)||0),d.featured?1:0).run();return json({ok:true,id},201);}
  if(p.startsWith("/api/admin/products/")&&m==="PUT"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const id=decodeURIComponent(p.slice("/api/admin/products/".length)),d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const name=String(d.name||"").trim(),cat=String(d.category_id||""),price=Number(d.price);if(!name||!["cat-new","cat-women","cat-men","cat-acc"].includes(cat)||!Number.isSafeInteger(price)||price<0)return json({error:"상품명, 카테고리, 가격을 확인해 주세요."},400);const r=await env.DB.prepare("UPDATE products SET category_id=?,name=?,description=?,price=?,compare_at_price=?,image_url=?,badge=?,color=?,sizes_json=?,stock=?,featured=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(cat,name,String(d.description||""),price,d.compare_at_price==null?null:Number(d.compare_at_price),String(d.image_url||""),d.badge?String(d.badge):null,d.color?String(d.color):null,JSON.stringify(Array.isArray(d.sizes)?d.sizes:[]),Math.max(0,Number(d.stock)||0),d.featured?1:0,d.active===false?0:1,id).run();return r.meta.changes?json({ok:true}):json({error:"상품을 찾을 수 없습니다."},404);}
