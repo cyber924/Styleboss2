@@ -29,6 +29,7 @@ async function geminiJson(env:Env,prompt:string){
  return JSON.parse(output.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim());
 }
 const cleanAiProduct=(x:any)=>({name:String(x.name||'').slice(0,160),category_id:['cat-new','cat-women','cat-men','cat-acc'].includes(x.category_id)?x.category_id:'cat-women',price:Math.max(0,Math.round(Number(x.price)||0)),compare_at_price:x.compare_at_price==null?null:Math.max(0,Math.round(Number(x.compare_at_price)||0)),image_url:'',badge:String(x.badge||'NEW').slice(0,30),color:String(x.color||'').slice(0,80),sizes:Array.isArray(x.sizes)?x.sizes.map((v:any)=>String(v).slice(0,20)).slice(0,12):['S','M','L'],stock:Math.max(0,Math.round(Number(x.stock)||0)),description:String(x.description||'').slice(0,4000),marketing_copy:String(x.marketing_copy||'').slice(0,1000),featured:0});
+function productInsert(env:Env,p:any){const id=uid();const slug=(String(p.name||"styleboss-item").toLowerCase().replace(/[^a-z0-9가-힣]+/g,"-").replace(/^-|-$/g,"").slice(0,100)||"styleboss-item")+"-"+id.slice(0,8);return {id,statement:env.DB.prepare("INSERT INTO products(id,category_id,name,slug,description,marketing_copy,price,compare_at_price,image_url,badge,color,sizes_json,stock,featured,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)").bind(id,p.category_id,p.name,slug,p.description,p.marketing_copy||"",p.price,p.compare_at_price,p.image_url||"",p.badge||null,p.color||null,JSON.stringify(p.sizes||[]),Math.max(0,Number(p.stock)||0),p.featured?1:0)};}
 const sessionCookie=(token:string)=>"sb_session="+token+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800";
 const expiredCookie="sb_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
 export default {async fetch(req:Request,env:Env):Promise<Response>{
@@ -61,6 +62,19 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
  if(p==="/api/admin/bootstrap"&&m==="POST"){const n=await env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE role='admin'").first<{count:number}>();if((n?.count||0)>0)return json({error:"관리자 계정이 이미 생성되어 있습니다."},409);const d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const email=String(d.email||"").trim().toLowerCase(),name=String(d.name||"").trim(),pw=String(d.password||"");if(!/^\S+@\S+\.\S+$/.test(email)||!name||pw.length<8||pw.length>128)return json({error:"관리자 이메일과 이름을 확인하고 비밀번호는 8자 이상 설정해 주세요."},400);const id=uid(),ph=await hashPassword(pw);await env.DB.prepare("INSERT INTO users(id,email,password_hash,name,role) VALUES(?,?,?,?,'admin')").bind(id,email,ph,name).run();const token=await newSession(id,env);return json({ok:true,user:{id,email,name,role:"admin"}},201,{"set-cookie":sessionCookie(token)});}
 
  if(p==="/api/categories"&&m==="GET"){const rows=await env.DB.prepare("SELECT id,name,slug,sort_order FROM categories WHERE active=1 ORDER BY sort_order").all();return json({categories:rows.results});}
+ if(p==="/api/stylist/recommend"&&m==="POST"){
+  try{
+   const d=await readBody(req),request=String(d?.request||"").trim();if(!request||request.length>600)return json({error:"원하는 스타일을 600자 이내로 입력해 주세요."},400);
+   const rows=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,stock FROM products WHERE active=1 AND stock>0 ORDER BY featured DESC,created_at DESC LIMIT 100").all<ProductRow>();
+   if(!rows.results.length)return json({error:"현재 추천할 수 있는 판매 상품이 없습니다."},404);
+   const catalog=rows.results.map((x:any)=>({id:x.id,name:x.name,category:x.category_id,price:x.price,color:x.color,sizes:x.sizes_json,description:String(x.description||"").slice(0,240)}));
+   const prompt="너는 STYLEBOSS의 전문 패션 스타일리스트다. 고객의 자연어 요청을 분석해 제공된 실제 상품 카탈로그에서만 2~3개 상품을 골라 한 벌의 코디를 구성한다. 상품을 새로 만들거나 카탈로그에 없는 상품을 언급하지 않는다. 가격 합계가 고객 예산을 넘지 않도록 하고, 요청과 무관한 성별/장소/계절을 추정하지 않는다. JSON만 반환: {title:string,summary:string,styling_tip:string,recommendations:[{product_id:string,reason:string,role:string}],follow_up_question:string}. recommendations는 실제 카탈로그 id만 사용하고 2~3개로 한다. 고객 요청: "+request+"\n실제 상품 카탈로그: "+JSON.stringify(catalog);
+   const raw=await geminiJson(env,prompt),valid=Array.isArray(raw.recommendations)?raw.recommendations.filter((x:any)=>rows.results.some((p:any)=>p.id===String(x.product_id))).slice(0,3):[];
+   if(!valid.length)throw new Error("실제 상품과 연결된 추천 결과를 만들지 못했습니다. 요청을 조금 바꿔 다시 시도해 주세요.");
+   const recommendations=valid.map((x:any)=>{const p=rows.results.find((v:any)=>v.id===String(x.product_id))!;return {...productOut(p),reason:String(x.reason||"요청하신 스타일에 어울리는 상품입니다.").slice(0,240),role:String(x.role||"코디 아이템").slice(0,40)};});
+   return json({title:String(raw.title||"STYLEBOSS AI 코디"),summary:String(raw.summary||"요청하신 취향을 반영한 코디입니다.").slice(0,500),styling_tip:String(raw.styling_tip||"").slice(0,800),follow_up_question:String(raw.follow_up_question||"선호하는 색상이나 핏이 더 있나요?").slice(0,240),recommendations});
+  }catch(err){console.error("STYLEBOSS_STYLIST_ERROR",err);return json({error:err instanceof Error?err.message:"AI 스타일 추천에 실패했습니다."},502);}
+ }
  if(p==="/api/products"&&m==="GET"){const cat=u.searchParams.get("category"),q=u.searchParams.get("q"),sort=u.searchParams.get("sort");let sql="SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products WHERE active=1";const args:(string|number)[]=[];if(cat&&cat!=="ALL"){sql+=" AND category_id=?";args.push(cat.startsWith("cat-")?cat:"cat-"+cat.toLowerCase());}if(q){sql+=" AND (name LIKE ? OR description LIKE ?)";args.push("%"+q.slice(0,80)+"%","%"+q.slice(0,80)+"%");}sql+=" ORDER BY "+(sort==="price_asc"?"price ASC,":sort==="price_desc"?"price DESC,":"featured DESC,")+" created_at DESC LIMIT 100";const rows=await env.DB.prepare(sql).bind(...args).all<ProductRow>();return json({products:rows.results.map(productOut)});}
  if(p.startsWith("/api/products/")&&m==="GET"){const key=decodeURIComponent(p.slice(14));const item=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products WHERE active=1 AND (id=? OR slug=?)").bind(key,key).first<ProductRow>();return item?json({product:productOut(item)}):json({error:"상품을 찾을 수 없습니다."},404);}
 
@@ -129,14 +143,14 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
   try{const d=await readBody(req);if(!d)return json({error:"요청 내용을 확인해 주세요."},400);
    const prompt="너는 전문 패션몰 MD다. 조건에 맞는 신상품 1개를 한국어로 기획해 JSON 객체만 반환한다. 필드 name,category_id(cat-new|cat-women|cat-men|cat-acc),price(정수 원),compare_at_price(정수 또는 null),badge,color,sizes(문자열 배열),stock(정수),description(500자 이내),marketing_copy(100자 이내). 실제 이미지 URL은 만들지 않는다. 조건: "+JSON.stringify(d);
-   return json({product:cleanAiProduct(await geminiJson(env,prompt))});
+   const product=cleanAiProduct(await geminiJson(env,prompt));if(!product.name||!product.price)throw new Error("AI 상품명 또는 가격이 올바르지 않습니다.");const saved=productInsert(env,product);await saved.statement.run();return json({ok:true,created:1,product:{...product,id:saved.id}},201);
   }catch(err){console.error("STYLEBOSS_AI_PRODUCT_GENERATE_ERROR",err);return json({error:err instanceof Error?err.message:"AI 상품 생성 실패"},502);}
  }
  if(p==="/api/admin/ai/products/bulk"&&m==="POST"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
   try{const d=await readBody(req);if(!d)return json({error:"요청 내용을 확인해 주세요."},400);
    const prompt="너는 전문 패션몰 MD다. 서로 다른 신상품 정확히 10개를 기획해 JSON {products:[...]}만 반환한다. 각 상품 필드 name,category_id(cat-new|cat-women|cat-men|cat-acc),price(정수 원),compare_at_price(정수 또는 null),badge,color,sizes(배열),stock(정수),description(500자 이내),marketing_copy(100자 이내). 조건: "+JSON.stringify(d);
-   const raw=await geminiJson(env,prompt),list=Array.isArray(raw)?raw:raw.products;if(!Array.isArray(list)||!list.length)throw new Error("상품 목록 응답 형식이 올바르지 않습니다.");return json({products:list.slice(0,10).map(cleanAiProduct)});
+   const raw=await geminiJson(env,prompt),list=Array.isArray(raw)?raw:raw.products;if(!Array.isArray(list)||list.length!==10)throw new Error("AI가 정확히 10개 상품을 만들지 못했습니다. 다시 시도해 주세요.");const products=list.map(cleanAiProduct);if(products.some((x:any)=>!x.name||!x.price))throw new Error("상품명 또는 가격이 누락된 상품이 있습니다.");const inserts=products.map((x:any)=>productInsert(env,x));await env.DB.batch(inserts.map((x:any)=>x.statement));return json({ok:true,created:inserts.length,products:products.map((x:any,i:number)=>({...x,id:inserts[i].id}))},201);
   }catch(err){console.error("STYLEBOSS_AI_BULK_ERROR",err);return json({error:err instanceof Error?err.message:"AI 대량 생성 실패"},502);}
  }
  if(p==="/api/admin/ai/products/rewrite"&&m==="POST"){
