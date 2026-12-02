@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import Admin from './Admin';
 import { ArrowRight, ArrowUpRight, ShoppingBag, Check, ChevronDown, Heart, Menu, Search, SlidersHorizontal, Sparkles, UserRound, X } from 'lucide-react';
 
 type Product={id:string;name:string;category:string;price:number;compare_at_price?:number|null;image_url:string;badge?:string|null;color?:string|null;sizes?:string[];};
@@ -14,6 +15,7 @@ const demo:Product[]=[
 ];
 const won=(n:number)=>new Intl.NumberFormat('ko-KR').format(n)+'원';
 export default function App(){
+ if(window.location.pathname.startsWith('/admin')) return <Admin />;
  const [products,setProducts]=useState<Product[]>(demo),[category,setCategory]=useState('ALL'),[query,setQuery]=useState(''),[cart,setCart]=useState<{product:Product;size:string;qty:number}[]>([]),[cartOpen,setCartOpen]=useState(false),[menuOpen,setMenuOpen]=useState(false),[saved,setSaved]=useState<string[]>([]),[toast,setToast]=useState(''),[sort,setSort]=useState('추천순');
  useEffect(()=>{fetch('/api/products').then(r=>r.ok?r.json():null).then(d=>{if(d?.products?.length)setProducts(d.products)}).catch(()=>{});},[]);
  const filtered=useMemo(()=>products.filter(p=>(category==='ALL'||p.category===category)&&p.name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='낮은 가격순'?a.price-b.price:sort==='높은 가격순'?b.price-a.price:0),[products,category,query,sort]);
