@@ -1,5 +1,5 @@
 export interface Env {
-  DB: D1Database; ASSETS: Fetcher; APP_ENV?: string;
+  DB: D1Database; ASSETS: Fetcher; APP_ENV?: string; GEMINI_API_KEY?: string; GEMINI_MODEL?: string;
 }
 type UserRow={id:string;email:string;name:string;role:string;password_hash:string};
 type ProductRow={id:string;name:string;category_id:string|null;price:number;compare_at_price:number|null;image_url:string;badge:string|null;color:string|null;sizes_json:string;description:string;slug:string;stock:number;featured:number;};
@@ -17,6 +17,18 @@ function getCookie(req:Request,name:string){return (req.headers.get("Cookie")||"
 async function readBody(req:Request){const len=Number(req.headers.get("content-length")||0);if(len>100000)return null;try{return await req.json() as Record<string,unknown>}catch{return null}}
 async function userFor(req:Request,env:Env){const token=getCookie(req,"sb_session");if(!token)return null;const hash=await tokenHash(token);return await env.DB.prepare("SELECT u.id,u.email,u.name,u.role,u.password_hash FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND datetime(s.expires_at)>CURRENT_TIMESTAMP").bind(hash).first<UserRow>();}
 function productOut(p:ProductRow){let sizes:string[]=[];try{sizes=JSON.parse(p.sizes_json||"[]")}catch{}return {...p,category:String(p.category_id||"").replace("cat-","").toUpperCase(),sizes};}
+async function geminiJson(env:Env,prompt:string){
+ if(!env.GEMINI_API_KEY)throw new Error('Cloudflare Workers 변수 GEMINI_API_KEY가 설정되지 않았습니다.');
+ const model=env.GEMINI_MODEL||'gemini-3.8-flash';
+ const endpoint='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(env.GEMINI_API_KEY);
+ const response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:0.75,maxOutputTokens:8192}})});
+ const data:any=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data?.error?.message||('Gemini API 오류 ('+response.status+')'));
+ const output=data?.candidates?.[0]?.content?.parts?.map((x:any)=>x.text||'').join('')||'';
+ if(!output)throw new Error('Gemini가 결과를 반환하지 않았습니다.');
+ return JSON.parse(output.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim());
+}
+const cleanAiProduct=(x:any)=>({name:String(x.name||'').slice(0,160),category_id:['cat-new','cat-women','cat-men','cat-acc'].includes(x.category_id)?x.category_id:'cat-women',price:Math.max(0,Math.round(Number(x.price)||0)),compare_at_price:x.compare_at_price==null?null:Math.max(0,Math.round(Number(x.compare_at_price)||0)),image_url:'',badge:String(x.badge||'NEW').slice(0,30),color:String(x.color||'').slice(0,80),sizes:Array.isArray(x.sizes)?x.sizes.map((v:any)=>String(v).slice(0,20)).slice(0,12):['S','M','L'],stock:Math.max(0,Math.round(Number(x.stock)||0)),description:String(x.description||'').slice(0,4000),marketing_copy:String(x.marketing_copy||'').slice(0,1000),featured:0});
 const sessionCookie=(token:string)=>"sb_session="+token+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800";
 const expiredCookie="sb_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
 export default {async fetch(req:Request,env:Env):Promise<Response>{
@@ -112,6 +124,41 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   if(id===actor.id&&role!=="admin")return json({error:"현재 로그인한 본인의 관리자 권한은 여기서 해제할 수 없습니다."},400);
   const result=await env.DB.prepare("UPDATE users SET role=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(role,id).run();
   return result.meta.changes?json({ok:true}):json({error:"회원을 찾을 수 없습니다."},404);
+ }
+ if(p==="/api/admin/ai/products/generate"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{const d=await readBody(req);if(!d)return json({error:"요청 내용을 확인해 주세요."},400);
+   const prompt="너는 전문 패션몰 MD다. 조건에 맞는 신상품 1개를 한국어로 기획해 JSON 객체만 반환한다. 필드 name,category_id(cat-new|cat-women|cat-men|cat-acc),price(정수 원),compare_at_price(정수 또는 null),badge,color,sizes(문자열 배열),stock(정수),description(500자 이내),marketing_copy(100자 이내). 실제 이미지 URL은 만들지 않는다. 조건: "+JSON.stringify(d);
+   return json({product:cleanAiProduct(await geminiJson(env,prompt))});
+  }catch(err){console.error("STYLEBOSS_AI_PRODUCT_GENERATE_ERROR",err);return json({error:err instanceof Error?err.message:"AI 상품 생성 실패"},502);}
+ }
+ if(p==="/api/admin/ai/products/bulk"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{const d=await readBody(req);if(!d)return json({error:"요청 내용을 확인해 주세요."},400);
+   const prompt="너는 전문 패션몰 MD다. 서로 다른 신상품 정확히 10개를 기획해 JSON {products:[...]}만 반환한다. 각 상품 필드 name,category_id(cat-new|cat-women|cat-men|cat-acc),price(정수 원),compare_at_price(정수 또는 null),badge,color,sizes(배열),stock(정수),description(500자 이내),marketing_copy(100자 이내). 조건: "+JSON.stringify(d);
+   const raw=await geminiJson(env,prompt),list=Array.isArray(raw)?raw:raw.products;if(!Array.isArray(list)||!list.length)throw new Error("상품 목록 응답 형식이 올바르지 않습니다.");return json({products:list.slice(0,10).map(cleanAiProduct)});
+  }catch(err){console.error("STYLEBOSS_AI_BULK_ERROR",err);return json({error:err instanceof Error?err.message:"AI 대량 생성 실패"},502);}
+ }
+ if(p==="/api/admin/ai/products/rewrite"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{const d=await readBody(req),pdt=await env.DB.prepare("SELECT id,name,category_id,price,color,sizes_json,description FROM products WHERE id=?").bind(String(d?.id||"")).first<any>();if(!pdt)return json({error:"상품을 찾을 수 없습니다."},404);
+   const raw=await geminiJson(env,"상품 정보에 근거해 허위 사실 없이 한국어 상세 설명 300~600자와 마케팅 문구 1~2문장을 작성한다. JSON {description,marketing_copy}: "+JSON.stringify(pdt));
+   const description=String(raw.description||"").slice(0,4000),marketing=String(raw.marketing_copy||"").slice(0,1000);await env.DB.prepare("UPDATE products SET description=?,marketing_copy=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(description,marketing,pdt.id).run();return json({ok:true,description,marketing_copy:marketing});
+  }catch(err){console.error("STYLEBOSS_AI_REWRITE_ERROR",err);return json({error:err instanceof Error?err.message:"상품 설명 재작성 실패"},502);}
+ }
+ if(p==="/api/admin/ai/products/marketing"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{const d=await readBody(req),pdt=await env.DB.prepare("SELECT id,name,description,price,color FROM products WHERE id=?").bind(String(d?.id||"")).first<any>();if(!pdt)return json({error:"상품을 찾을 수 없습니다."},404);
+   const marketing=await geminiJson(env,"상품 정보를 바탕으로 광고 제목 3개, SNS 홍보 문구 2개, 핵심 판매 포인트 3개를 한국어 JSON {headline_options:[],social_copies:[],selling_points:[]}로 작성한다. 과장 광고 금지: "+JSON.stringify(pdt));return json({marketing});
+  }catch(err){console.error("STYLEBOSS_AI_MARKETING_ERROR",err);return json({error:err instanceof Error?err.message:"마케팅 문구 생성 실패"},502);}
+ }
+ if(p==="/api/admin/ai/products/recommend"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{const rows=await env.DB.prepare("SELECT id,name,description,price,featured FROM products WHERE active=1 ORDER BY created_at DESC LIMIT 100").all<any>();if(!rows.results.length)return json({error:"추천할 상품이 없습니다."},400);
+   const raw=await geminiJson(env,"상품 목록에서 메인 추천 상품 최대 8개를 골라 JSON {recommended_ids:[id 문자열 배열],reason:string}로 반환한다. 상품 매력도와 가격대 다양성을 고려한다: "+JSON.stringify(rows.results));
+   const ids=Array.isArray(raw.recommended_ids)?raw.recommended_ids.filter((id:string)=>rows.results.some((x:any)=>x.id===id)).slice(0,8):[];if(!ids.length)throw new Error("AI 추천 결과가 비어 있습니다.");
+   await env.DB.prepare("UPDATE products SET featured=0 WHERE active=1").run();await env.DB.batch(ids.map((id:string)=>env.DB.prepare("UPDATE products SET featured=1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id)));return json({ok:true,recommended_ids:ids,reason:String(raw.reason||"AI 추천")});
+  }catch(err){console.error("STYLEBOSS_AI_RECOMMEND_ERROR",err);return json({error:err instanceof Error?err.message:"AI 추천 상품 선정 실패"},502);}
  }
  if(p==="/api/admin/products"&&m==="GET"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const rows=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products ORDER BY created_at DESC LIMIT 300").all<ProductRow>();return json({products:rows.results.map(productOut)});}
  if(p==="/api/admin/products"&&m==="POST"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const name=String(d.name||"").trim(),cat=String(d.category_id||""),price=Number(d.price),slug=String(d.slug||"").trim()||name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+uid().slice(0,6);if(!name||name.length>160||!["cat-new","cat-women","cat-men","cat-acc"].includes(cat)||!Number.isSafeInteger(price)||price<0)return json({error:"상품명, 카테고리, 가격을 확인해 주세요."},400);const id=uid();await env.DB.prepare("INSERT INTO products(id,category_id,name,slug,description,price,compare_at_price,image_url,badge,color,sizes_json,stock,featured,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)").bind(id,cat,name,slug,String(d.description||""),price,d.compare_at_price==null?null:Number(d.compare_at_price),String(d.image_url||""),d.badge?String(d.badge):null,d.color?String(d.color):null,JSON.stringify(Array.isArray(d.sizes)?d.sizes:[]),Math.max(0,Number(d.stock)||0),d.featured?1:0).run();return json({ok:true,id},201);}
