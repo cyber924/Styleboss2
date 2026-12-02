@@ -117,10 +117,12 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
    const summary=await env.DB.prepare("SELECT COUNT(*) AS total_orders,COALESCE(SUM(CASE WHEN status IN ('paid','preparing','shipped','delivered') THEN total ELSE 0 END),0) AS confirmed_revenue,SUM(CASE WHEN status='pending_payment' THEN 1 ELSE 0 END) AS pending_orders,SUM(CASE WHEN status='delivered' THEN 1 ELSE 0 END) AS delivered_orders FROM orders").first<any>();
    const member=await env.DB.prepare("SELECT COUNT(*) AS count FROM users").first<any>();
    const product=await env.DB.prepare("SELECT COUNT(*) AS count FROM products WHERE active=1").first<any>();
+   const stock=await env.DB.prepare("SELECT COALESCE(SUM(stock),0) AS total_stock_units,SUM(CASE WHEN stock<=5 THEN 1 ELSE 0 END) AS low_stock_count,SUM(CASE WHEN stock=0 THEN 1 ELSE 0 END) AS out_of_stock_count FROM products WHERE active=1").first<any>();
    const daily=await env.DB.prepare("SELECT date(created_at) AS day,COUNT(*) AS orders,COALESCE(SUM(CASE WHEN status IN ('paid','preparing','shipped','delivered') THEN total ELSE 0 END),0) AS revenue FROM orders WHERE created_at>=datetime('now','-6 days') GROUP BY date(created_at) ORDER BY day").all<any>();
    const best=await env.DB.prepare("SELECT product_id,product_name,SUM(quantity) AS units,SUM(quantity*unit_price) AS sales FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status IN ('paid','preparing','shipped','delivered') GROUP BY product_id,product_name ORDER BY units DESC LIMIT 5").all<any>();
-   const low=await env.DB.prepare("SELECT id,name,stock,image_url FROM products WHERE active=1 AND stock<=5 ORDER BY stock ASC LIMIT 10").all<any>();
-   return json({summary:{...summary,member_count:member?.count||0,active_products:product?.count||0},daily:daily.results,best_sellers:best.results,low_stock:low.results});
+   const low=await env.DB.prepare("SELECT id,name,stock,image_url FROM products WHERE active=1 AND stock<=5 ORDER BY stock ASC,created_at DESC LIMIT 10").all<any>();
+   const inventory=await env.DB.prepare("SELECT id,name,stock,image_url,price FROM products WHERE active=1 ORDER BY stock ASC,created_at DESC LIMIT 20").all<any>();
+   return json({summary:{...summary,member_count:member?.count||0,active_products:product?.count||0,total_stock_units:stock?.total_stock_units||0,low_stock_count:stock?.low_stock_count||0,out_of_stock_count:stock?.out_of_stock_count||0},daily:daily.results,best_sellers:best.results,low_stock:low.results,inventory:inventory.results});
   }catch(err){console.error("STYLEBOSS_ANALYTICS_ERROR",err);return json({error:"운영 통계를 불러오지 못했습니다."},500);}
  }
  if(p==="/api/admin/ai/campaign"&&m==="POST"){
