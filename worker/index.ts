@@ -83,6 +83,15 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   if(p==="/api/products"&&m==="GET"){const cat=u.searchParams.get("category"),q=u.searchParams.get("q"),sort=u.searchParams.get("sort");let sql="SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products WHERE active=1";const args:(string|number)[]=[];if(cat&&cat!=="ALL"){sql+=" AND category_id=?";args.push(cat.startsWith("cat-")?cat:"cat-"+cat.toLowerCase());}if(q){sql+=" AND (name LIKE ? OR description LIKE ?)";args.push("%"+q.slice(0,80)+"%","%"+q.slice(0,80)+"%");}sql+=" ORDER BY "+(sort==="price_asc"?"price ASC,":sort==="price_desc"?"price DESC,":"featured DESC,")+" created_at DESC LIMIT 100";const rows=await env.DB.prepare(sql).bind(...args).all<ProductRow>();return json({products:rows.results.map(productOut)});}
  if(p.startsWith("/api/products/")&&m==="GET"){const key=decodeURIComponent(p.slice(14));const item=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,slug,stock,featured FROM products WHERE active=1 AND (id=? OR slug=?)").bind(key,key).first<ProductRow>();return item?json({product:productOut(item)}):json({error:"상품을 찾을 수 없습니다."},404);}
 
+ if(p==="/api/coupons/validate"&&m==="POST"){
+  const d=await readBody(req),code=String(d?.code||"").trim().toUpperCase(),subtotal=Number(d?.subtotal||0);
+  if(!code||!Number.isSafeInteger(subtotal)||subtotal<0)return json({error:"쿠폰 코드와 주문 금액을 확인해 주세요."},400);
+  const c=await env.DB.prepare("SELECT id,code,discount_type,discount_value,min_order,expires_at,active,usage_limit,used_count FROM coupons WHERE code=?").bind(code).first<any>();
+  if(!c||!c.active||(c.expires_at&&new Date(c.expires_at+"T23:59:59")<new Date())||(c.usage_limit!==null&&Number(c.used_count)>=Number(c.usage_limit)))return json({error:"사용할 수 없는 쿠폰입니다."},400);
+  if(subtotal<Number(c.min_order||0))return json({error:"쿠폰 최소 주문 금액을 충족하지 못했습니다."},400);
+  const discount=Math.min(subtotal,c.discount_type==="percent"?Math.floor(subtotal*Number(c.discount_value)/100):Number(c.discount_value));
+  return json({ok:true,code:c.code,discount,discount_type:c.discount_type,discount_value:c.discount_value});
+ }
  if(p==="/api/orders"&&m==="POST"){
   const user=await userFor(req,env);if(!user)return json({error:"로그인이 필요합니다."},401);
   const d=await readBody(req);if(!d)return json({error:"주문 정보가 올바르지 않습니다."},400);
