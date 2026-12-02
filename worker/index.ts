@@ -193,7 +193,7 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
  }
  if(p.startsWith("/api/admin/coupons/")&&m==="DELETE"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
-  const id=decodeURIComponent(p.slice("/api/admin/coupons/".length));const r=await env.DB.prepare("DELETE FROM coupons WHERE id=?").bind(id).run();return r.meta.changes?json({ok:true}):json({error:"쿠폰을 찾을 수 없습니다."},404);
+  const id=decodeURIComponent(p.slice("/api/admin/coupons/".length));const r=await env.DB.prepare("UPDATE coupons SET active=0 WHERE id=?").bind(id).run();return r.meta.changes?json({ok:true}):json({error:"쿠폰을 찾을 수 없습니다."},404);
  }
  if(p==="/api/admin/analytics"&&m==="GET"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},401);
