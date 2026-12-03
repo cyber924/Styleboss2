@@ -4,6 +4,7 @@ export interface Env {
 type UserRow={id:string;email:string;name:string;role:string;password_hash:string};
 type ProductRow={id:string;name:string;category_id:string|null;price:number;compare_at_price:number|null;image_url:string;gallery_json?:string;badge:string|null;color:string|null;sizes_json:string;description:string;marketing_copy?:string;slug:string;stock:number;featured:number;active?:number;};
 const enc=new TextEncoder();
+const isAllowedImageUrl=(value:unknown)=>{const v=String(value||"").trim();return /^https:\/\//i.test(v)||/^\/api\/hub\/[\w-]{1,150}$/.test(v);};
 const json=(data:unknown,status=200,extra:Record<string,string>={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...extra}});
 const uid=()=>crypto.randomUUID();
 const b64=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
