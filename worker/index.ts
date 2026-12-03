@@ -342,6 +342,18 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
  if(p.startsWith("/api/admin/products/")&&m==="PATCH"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const id=decodeURIComponent(p.slice("/api/admin/products/".length)),d=await readBody(req),active=Number(d?.active);if(![0,1].includes(active))return json({error:"상품 판매 상태가 올바르지 않습니다."},400);const r=await env.DB.prepare("UPDATE products SET active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(active,id).run();return r.meta.changes?json({ok:true,active}):json({error:"상품을 찾을 수 없습니다."},404);}
  if(p.startsWith("/api/admin/products/")&&m==="PUT"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const id=decodeURIComponent(p.slice("/api/admin/products/".length)),d=await readBody(req);if(!d)return json({error:"올바른 요청이 아닙니다."},400);const name=String(d.name||"").trim(),cat=String(d.category_id||""),price=Number(d.price);if(!name||!["cat-new","cat-women","cat-men","cat-acc"].includes(cat)||!Number.isSafeInteger(price)||price<0)return json({error:"상품명, 카테고리, 가격을 확인해 주세요."},400);const r=await env.DB.prepare("UPDATE products SET category_id=?,name=?,description=?,marketing_copy=?,price=?,compare_at_price=?,image_url=?,badge=?,color=?,sizes_json=?,stock=?,featured=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(cat,name,String(d.description||""),String(d.marketing_copy||""),price,d.compare_at_price==null?null:Number(d.compare_at_price),String(d.image_url||""),d.badge?String(d.badge):null,d.color?String(d.color):null,JSON.stringify(Array.isArray(d.sizes)?d.sizes:[]),Math.max(0,Number(d.stock)||0),d.featured?1:0,d.active===false?0:1,id).run();return r.meta.changes?json({ok:true}):json({error:"상품을 찾을 수 없습니다."},404);}
  if(p.startsWith("/api/admin/products/")&&m==="DELETE"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const id=decodeURIComponent(p.slice("/api/admin/products/".length));const r=await env.DB.prepare("UPDATE products SET active=0,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id).run();return r.meta.changes?json({ok:true}):json({error:"상품을 찾을 수 없습니다."},404);}
+ if(p==="/robots.txt"&&m==="GET"){
+  return new Response("User-agent: *\\nAllow: /\\nDisallow: /admin\\nSitemap: "+u.origin+"/sitemap.xml\\n",{headers:{"content-type":"text/plain; charset=utf-8","cache-control":"public, max-age=300"}});
+ }
+ if(p==="/sitemap.xml"&&m==="GET"){
+  try{
+   const rows=await env.DB.prepare("SELECT slug,updated_at FROM products WHERE active=1 AND slug IS NOT NULL AND slug<>'' ORDER BY updated_at DESC LIMIT 2000").all<any>();
+   const esc=(v:string)=>v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+   const entries=[{loc:u.origin+"/",lastmod:new Date().toISOString().slice(0,10)},...rows.results.map((x:any)=>({loc:u.origin+"/products/"+encodeURIComponent(x.slug),lastmod:String(x.updated_at||"").slice(0,10)}))];
+   const xml='<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries.map((x:any)=>'<url><loc>'+esc(x.loc)+'</loc>'+(x.lastmod?'<lastmod>'+esc(x.lastmod)+'</lastmod>':'')+'</url>').join('')+'</urlset>';
+   return new Response(xml,{headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=300"}});
+  }catch(err){console.error("STYLEBOSS_SITEMAP_ERROR",err);return new Response("Sitemap unavailable",{status:500});}
+ }
  if(p.startsWith("/api/"))return json({error:"Not found"},404);
  return env.ASSETS.fetch(req);
 }} satisfies ExportedHandler<Env>;
