@@ -21,13 +21,14 @@ function ProductDetail({product,products,onAdd,onOpen,onAskStylist,onBack,saved,
  const [expanded,setExpanded]=useState('detail');
  const [activeImage,setActiveImage]=useState(0);
  useEffect(()=>{setSize(product.sizes?.[0]||'ONE SIZE');setQty(1);setActiveImage(0);},[product.id]);
- const images=Array.from(new Set([product.image_url,...(product.gallery_images||[])].filter(Boolean))).slice(0,9);
+ const editorialImages=(product.detail_page||[]).flatMap(block=>Array.isArray(block.image_urls)?block.image_urls:(block.image_url?[block.image_url]:[]));
+ const images=Array.from(new Set([product.image_url,...(product.gallery_images||[]),...editorialImages].filter((src):src is string=>typeof src==='string'&&src.trim().length>0))).slice(0,9);
  const related=products.filter(p=>p.id!==product.id&&(p.category===product.category||p.category_id===product.category_id)).slice(0,4);
  const available=Number(product.stock??0)>0;
  return <main className="product-detail-page">
   <div className="product-detail-breadcrumb"><button onClick={onBack}>HOME</button><span>/</span><button onClick={onBack}>SHOP</button><span>/</span><span>{product.category}</span><span>/</span><b>{product.name}</b></div>
   <section className="product-detail-layout">
-   <div className="product-detail-gallery"><div className="product-detail-main-image"><img src={images[activeImage]||'https://placehold.co/900x1200?text=STYLEBOSS'} alt={product.name+' 상품 이미지 '+(activeImage+1)}/>{product.badge&&<span className="product-badge">{product.badge}</span>}</div>{images.length>1&&<div className="product-detail-thumbnails">{images.map((src,index)=><button key={src} className={activeImage===index?'active':''} onClick={()=>setActiveImage(index)} aria-label={'상품 이미지 '+(index+1)}><img src={src} alt=""/></button>)}</div>}<div className="product-detail-image-caption"><span>STYLEBOSS EDITORIAL</span><span>{String(activeImage+1).padStart(2,'0')} / {String(images.length).padStart(2,'0')}</span></div></div>
+   <div className="product-detail-gallery"><div className="product-detail-main-image"><img src={images[activeImage]||'https://placehold.co/900x1200?text=STYLEBOSS'} alt={product.name+' 상품 이미지 '+(activeImage+1)} onError={e=>{const target=e.currentTarget;if(activeImage<images.length-1){setActiveImage(activeImage+1);}else{target.src='https://placehold.co/900x1200?text=IMAGE+UNAVAILABLE';}}}/>{product.badge&&<span className="product-badge">{product.badge}</span>}</div>{images.length>1&&<div className="product-detail-thumbnails">{images.map((src,index)=><button key={src} className={activeImage===index?'active':''} onClick={()=>setActiveImage(index)} aria-label={'상품 이미지 '+(index+1)}><img src={src} alt=""/></button>)}</div>}<div className="product-detail-image-caption"><span>STYLEBOSS EDITORIAL</span><span>{String(activeImage+1).padStart(2,'0')} / {String(images.length).padStart(2,'0')}</span></div></div>
    <div className="product-detail-summary">
     <p className="eyebrow">{product.category} · CURATED BY STYLEBOSS</p><h1>{product.name}</h1>
     <div className="product-detail-price">{won(product.price)}{product.compare_at_price&&product.compare_at_price>product.price&&<><del>{won(product.compare_at_price)}</del><span className="product-discount">{Math.round((1-product.price/product.compare_at_price)*100)}% OFF</span></>}</div>
