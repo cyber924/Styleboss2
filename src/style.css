@@ -462,3 +462,137 @@
 /* STYLEBOSS in-admin detail studio enhancement */
 .hub-picker-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hub-picker-refresh{display:flex;align-items:center;gap:7px;border:1px solid #d9d5cc;background:#fff;padding:9px 12px;font-size:10px;color:#3c3b35}.hub-picker-refresh:disabled{opacity:.5}.detail-template-panel{margin:20px 0;padding:18px;background:#f5f3ed;border:1px solid #e7e3da}.detail-template-panel>div:first-child h3{margin:4px 0;font-size:15px;font-weight:600}.detail-template-panel>div:first-child small{font-size:10px;color:#89857b}.detail-template-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}.detail-template-grid button{min-height:76px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;padding:10px;border:1px solid #e2ded5;background:#fff;color:#4a4841;text-align:left}.detail-template-grid button.active{border-color:#242420;background:#292923;color:#fff}.detail-template-grid button b{font-size:10px;font-weight:600}.detail-template-grid button small{font-size:9px;opacity:.72}.detail-editor-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0}.detail-editor-toolbar>span{font-size:10px;color:#89857b}.detail-editor-card[draggable=true]{cursor:grab}.detail-editor-card[draggable=true]:active{cursor:grabbing}.detail-editor-card>header b{display:flex;align-items:center;gap:6px}.detail-image-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:13px;background:#f6f5f1;border:1px solid #e9e6df;margin-top:12px}.detail-image-controls label{display:flex;flex-direction:column;gap:6px;font-size:10px;color:#6e6a61}.detail-image-controls label b{font-size:10px;color:#333}.detail-image-controls input[type=range]{width:100%;accent-color:#292923}.detail-image-controls select{width:100%;padding:8px;border:1px solid #dedbd3;background:#fff;font-size:10px}.detail-image-controls input[type=color]{width:100%;height:34px;border:1px solid #dedbd3;background:#fff;padding:3px}.styleboss-editorial-page.template-luxury{background:#e9e2d7!important;color:#29251f}.styleboss-editorial-page.template-office{background:#eef0ed!important}.styleboss-editorial-page.template-casual{background:#f5f0e8!important}.styleboss-editorial-page.template-dress{background:#f4e9e8!important}.styleboss-editorial-page.template-outerwear{background:#e9e8e2!important}.styleboss-editorial-page.template-detail{background:#eeece7!important}.styleboss-editorial-page.template-lookbook{background:#f1eee8!important}.styleboss-editorial-page.template-product-info{background:#fff!important}.styleboss-editorial-page.template-campaign{background:#e6e0d5!important}.styleboss-editorial-page.template-luxury .editorial-page-copy h2,.styleboss-editorial-page.template-campaign .editorial-page-copy h2{letter-spacing:-.075em;font-weight:400}.styleboss-editorial-page.template-lookbook .editorial-page-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.styleboss-editorial-page.template-lookbook .editorial-page-images figure:first-child{grid-column:span 2}.styleboss-editorial-page.template-product-info .editorial-page-copy{text-align:left;max-width:850px}.styleboss-editorial-page.template-detail .editorial-page-copy{max-width:620px}.styleboss-editorial-page .editorial-page-images figure{margin:0}.styleboss-editorial-page .editorial-page-images img{display:block;max-width:100%;margin:0 auto}
 @media(max-width:900px){.detail-template-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){.detail-template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail-image-controls{grid-template-columns:1fr}.detail-editor-toolbar{align-items:flex-start;flex-direction:column}.hub-picker-actions{width:100%}.hub-picker-refresh{flex:0 0 auto}}
+
+
+/* STYLEBOSS editorial template redesign — 10 distinct responsive compositions */
+.storefront-preview .styleboss-editorial-page{
+  --editorial-ink:#332d26;--editorial-muted:#777064;--editorial-paper:#f5f2eb;
+  display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);
+  grid-template-areas:"copy gallery" "caption gallery";
+  align-items:center;column-gap:clamp(22px,4vw,58px);row-gap:18px;
+  max-width:1120px;margin:30px auto;padding:clamp(28px,5vw,68px);
+  background:var(--editorial-paper);color:var(--editorial-ink);
+}
+.storefront-preview .styleboss-editorial-page .editorial-page-copy{
+  grid-area:copy;align-self:center;text-align:left;max-width:560px;margin:0;
+}
+.storefront-preview .styleboss-editorial-page .editorial-page-copy .eyebrow{
+  font-size:9px;letter-spacing:.24em;color:#938777;margin:0 0 16px;
+}
+.storefront-preview .styleboss-editorial-page .editorial-page-copy h2{
+  max-width:560px;margin:0 0 18px;font-size:clamp(23px,3vw,38px);
+  line-height:1.28;letter-spacing:-.055em;font-weight:500;
+}
+.storefront-preview .styleboss-editorial-page .editorial-page-copy>p:last-child{
+  max-width:520px;margin:0;font-size:12px;line-height:2;color:var(--editorial-muted);
+}
+.storefront-preview .styleboss-editorial-page .editorial-page-images{
+  grid-area:gallery;width:100%;max-width:none;margin:0;
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-auto-rows:minmax(130px,auto);gap:10px;align-items:stretch;
+}
+.storefront-preview .styleboss-editorial-page .editorial-page-images figure{min-width:0;min-height:0;background:#e9e4da}
+.storefront-preview .styleboss-editorial-page .editorial-page-images img{
+  display:block;width:100%;height:100%!important;min-height:0;max-height:none;
+  object-fit:cover;object-position:center;
+}
+.storefront-preview .styleboss-editorial-page .editorial-page-images figure:first-child{
+  grid-row:span 2;min-height:clamp(320px,42vw,570px)
+}
+.storefront-preview .styleboss-editorial-page .editorial-page-images figure:nth-child(n+2){min-height:155px}
+.storefront-preview .styleboss-editorial-page .editorial-page-images figure:only-child{grid-column:1/-1;grid-row:auto;min-height:0}
+.storefront-preview .styleboss-editorial-page .editorial-page-images figure:only-child img{aspect-ratio:4/5}
+.storefront-preview .styleboss-editorial-page .editorial-page-caption{grid-area:caption;text-align:left;margin:0;font-size:10px;letter-spacing:.06em;color:#938777}
+.storefront-preview .styleboss-editorial-page .editorial-page-number{right:18px;bottom:12px;color:#9c9386}
+
+/* 01 Minimal: calm split editorial, copy left and large portrait right */
+.storefront-preview .styleboss-editorial-page.template-minimal{background:#f4f2ed}
+.storefront-preview .styleboss-editorial-page.template-minimal .editorial-page-images{grid-template-columns:1fr}
+.storefront-preview .styleboss-editorial-page.template-minimal .editorial-page-images figure:first-child{grid-row:auto;min-height:0}
+.storefront-preview .styleboss-editorial-page.template-minimal .editorial-page-images img{aspect-ratio:4/5}
+
+/* 02 Luxury: asymmetric image triptych with copy on left */
+.storefront-preview .styleboss-editorial-page.template-luxury{background:#eae3d8!important}
+.storefront-preview .styleboss-editorial-page.template-luxury .editorial-page-images{grid-template-columns:1.15fr .85fr}
+.storefront-preview .styleboss-editorial-page.template-luxury .editorial-page-images figure:first-child{grid-row:span 2;min-height:clamp(360px,46vw,620px)}
+.storefront-preview .styleboss-editorial-page.template-luxury .editorial-page-copy h2{font-family:Georgia,serif;font-weight:400}
+
+/* 03 Office: clean split with structured copy and two balanced images */
+.storefront-preview .styleboss-editorial-page.template-office{background:#edf0ed!important}
+.storefront-preview .styleboss-editorial-page.template-office .editorial-page-images{grid-template-columns:1fr 1fr}
+.storefront-preview .styleboss-editorial-page.template-office .editorial-page-images figure:first-child{grid-row:auto;min-height:0}
+.storefront-preview .styleboss-editorial-page.template-office .editorial-page-images img{aspect-ratio:3/4}
+
+/* 04 Casual: visual-first staggered gallery */
+.storefront-preview .styleboss-editorial-page.template-casual{background:#f5efe6!important}
+.storefront-preview .styleboss-editorial-page.template-casual{grid-template-columns:1fr;grid-template-areas:"copy" "gallery" "caption"}
+.storefront-preview .styleboss-editorial-page.template-casual .editorial-page-copy{text-align:center;max-width:720px;margin:0 auto}
+.storefront-preview .styleboss-editorial-page.template-casual .editorial-page-copy h2,.storefront-preview .styleboss-editorial-page.template-casual .editorial-page-copy>p:last-child{margin-left:auto;margin-right:auto}
+.storefront-preview .styleboss-editorial-page.template-casual .editorial-page-images{grid-template-columns:1.2fr .8fr}
+.storefront-preview .styleboss-editorial-page.template-casual .editorial-page-images figure:first-child{grid-row:span 2;min-height:clamp(300px,38vw,500px)}
+
+/* 05 Dress: tall runway-style single hero with editorial text band */
+.storefront-preview .styleboss-editorial-page.template-dress{background:#f2e9e7!important}
+.storefront-preview .styleboss-editorial-page.template-dress{grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr)}
+.storefront-preview .styleboss-editorial-page.template-dress .editorial-page-images{grid-template-columns:1fr}
+.storefront-preview .styleboss-editorial-page.template-dress .editorial-page-images figure:first-child{grid-row:auto;min-height:0}
+.storefront-preview .styleboss-editorial-page.template-dress .editorial-page-images img{aspect-ratio:3/5}
+
+/* 06 Outerwear: oversized hero and two close-up crops */
+.storefront-preview .styleboss-editorial-page.template-outerwear{background:#e9e8e1!important}
+.storefront-preview .styleboss-editorial-page.template-outerwear{grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr)}
+.storefront-preview .styleboss-editorial-page.template-outerwear .editorial-page-images{grid-template-columns:1fr 1fr}
+.storefront-preview .styleboss-editorial-page.template-outerwear .editorial-page-images figure:first-child{grid-row:span 2;min-height:clamp(360px,44vw,590px)}
+
+/* 07 Detail: magazine collage, title above a three-image mosaic */
+.storefront-preview .styleboss-editorial-page.template-detail{background:#eeece7!important}
+.storefront-preview .styleboss-editorial-page.template-detail{grid-template-columns:1fr;grid-template-areas:"copy" "gallery" "caption"}
+.storefront-preview .styleboss-editorial-page.template-detail .editorial-page-copy{text-align:center;max-width:760px;margin:0 auto}
+.storefront-preview .styleboss-editorial-page.template-detail .editorial-page-copy h2,.storefront-preview .styleboss-editorial-page.template-detail .editorial-page-copy>p:last-child{margin-left:auto;margin-right:auto}
+.storefront-preview .styleboss-editorial-page.template-detail .editorial-page-images{grid-template-columns:1fr 1fr 1fr;grid-auto-rows:clamp(150px,22vw,260px)}
+.storefront-preview .styleboss-editorial-page.template-detail .editorial-page-images figure:first-child{grid-row:auto;min-height:0;grid-column:span 2}
+.storefront-preview .styleboss-editorial-page.template-detail .editorial-page-images figure:first-child img{aspect-ratio:16/10}
+.storefront-preview .styleboss-editorial-page.template-detail .editorial-page-images figure:only-child{grid-column:1/-1}
+
+/* 08 Lookbook: centered intro and editorial mosaic */
+.storefront-preview .styleboss-editorial-page.template-lookbook{background:#f0ede6!important}
+.storefront-preview .styleboss-editorial-page.template-lookbook{grid-template-columns:1fr;grid-template-areas:"copy" "gallery" "caption"}
+.storefront-preview .styleboss-editorial-page.template-lookbook .editorial-page-copy{text-align:center;max-width:760px;margin:0 auto}
+.storefront-preview .styleboss-editorial-page.template-lookbook .editorial-page-copy h2,.storefront-preview .styleboss-editorial-page.template-lookbook .editorial-page-copy>p:last-child{margin-left:auto;margin-right:auto}
+.storefront-preview .styleboss-editorial-page.template-lookbook .editorial-page-images{grid-template-columns:1fr 1fr}
+.storefront-preview .styleboss-editorial-page.template-lookbook .editorial-page-images figure:first-child{grid-column:span 2;grid-row:auto;min-height:0}
+.storefront-preview .styleboss-editorial-page.template-lookbook .editorial-page-images figure:first-child img{aspect-ratio:16/9}
+.storefront-preview .styleboss-editorial-page.template-lookbook .editorial-page-images figure:nth-child(n+2){min-height:0}
+.storefront-preview .styleboss-editorial-page.template-lookbook .editorial-page-images figure:nth-child(n+2) img{aspect-ratio:4/5}
+
+/* 09 Product info: restrained specification-like layout with image rail */
+.storefront-preview .styleboss-editorial-page.template-product-info{background:#fff!important;border:1px solid #ece8df}
+.storefront-preview .styleboss-editorial-page.template-product-info .editorial-page-copy{text-align:left}
+.storefront-preview .styleboss-editorial-page.template-product-info .editorial-page-images{grid-template-columns:1fr 1fr}
+.storefront-preview .styleboss-editorial-page.template-product-info .editorial-page-images figure:first-child{grid-row:span 2;min-height:clamp(300px,38vw,480px)}
+
+/* 10 Campaign: full-bleed editorial image with overlaid copy treatment */
+.storefront-preview .styleboss-editorial-page.template-campaign{background:#e6dfd3!important}
+.storefront-preview .styleboss-editorial-page.template-campaign{grid-template-columns:1fr;grid-template-areas:"gallery" "copy" "caption";padding:0 0 42px}
+.storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-images{grid-template-columns:1fr 1fr;max-width:none;gap:5px}
+.storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-images figure:first-child{grid-column:1/-1;grid-row:auto;min-height:0}
+.storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-images figure:first-child img{aspect-ratio:16/8}
+.storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-images figure:nth-child(n+2){min-height:0}
+.storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-images figure:nth-child(n+2) img{aspect-ratio:4/3}
+.storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-copy{padding:25px 7% 0;text-align:center;max-width:850px;margin:0 auto}
+.storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-copy h2{font-size:clamp(28px,4vw,48px);font-weight:400}
+.storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-copy>p:last-child{margin-left:auto;margin-right:auto}
+@media(max-width:700px){
+ .storefront-preview .styleboss-editorial-page{grid-template-columns:1fr;grid-template-areas:"copy" "gallery" "caption";gap:18px;margin:14px 0;padding:28px 18px}
+ .storefront-preview .styleboss-editorial-page .editorial-page-copy{max-width:none;text-align:left}
+ .storefront-preview .styleboss-editorial-page .editorial-page-copy h2{font-size:25px}
+ .storefront-preview .styleboss-editorial-page .editorial-page-images{grid-template-columns:1fr 1fr;gap:7px}
+ .storefront-preview .styleboss-editorial-page .editorial-page-images figure:first-child{grid-row:span 2;min-height:300px}
+ .storefront-preview .styleboss-editorial-page.template-minimal .editorial-page-images,.storefront-preview .styleboss-editorial-page.template-dress .editorial-page-images{grid-template-columns:1fr}
+ .storefront-preview .styleboss-editorial-page.template-minimal .editorial-page-images figure:first-child,.storefront-preview .styleboss-editorial-page.template-dress .editorial-page-images figure:first-child{grid-row:auto;min-height:0}
+ .storefront-preview .styleboss-editorial-page.template-detail .editorial-page-images{grid-template-columns:1fr 1fr}
+ .storefront-preview .styleboss-editorial-page.template-detail .editorial-page-images figure:first-child{grid-column:span 2}
+ .storefront-preview .styleboss-editorial-page.template-campaign{padding:0 0 28px}
+ .storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-images{grid-template-columns:1fr 1fr}
+ .storefront-preview .styleboss-editorial-page.template-campaign .editorial-page-copy{text-align:center;padding:22px 18px 0}
+}
