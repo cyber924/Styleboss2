@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Admin from './Admin';
 import { ArrowRight, ArrowUpRight, ShoppingBag, Check, ChevronDown, Heart, Menu, Search, SlidersHorizontal, Sparkles, UserRound, X } from 'lucide-react';
 
-type Product={id:string;name:string;category:string;category_id?:string;slug?:string;price:number;compare_at_price?:number|null;image_url:string;gallery_images?:string[];badge?:string|null;color?:string|null;sizes?:string[];description?:string;stock?:number;featured?:number;detail_page?:{id?:string;type:string;layout?:string;eyebrow?:string;title?:string;body?:string;caption?:string;image_url?:string;image_urls?:string[];image_ids?:string[]}[];};
+type Product={id:string;name:string;category:string;category_id?:string;slug?:string;price:number;compare_at_price?:number|null;image_url:string;gallery_images?:string[];badge?:string|null;color?:string|null;sizes?:string[];description?:string;stock?:number;featured?:number;detail_page?:{id?:string;type:string;layout?:string;template?:string;eyebrow?:string;title?:string;body?:string;caption?:string;image_url?:string;image_urls?:string[];image_ids?:string[];image_width?:number;image_height?:number;image_fit?:string;image_position?:string;background_color?:string}[];};
 type Campaign={id:string;campaign_title:string;subtitle:string;editorial_intro:string;banner_headline:string;banner_copy:string;image_url:string;link_url:string;seo_title:string;seo_description:string;products:Product[]};
 const demo:Product[]=[
 {id:'p01',name:'Soft Tailored Blazer',category:'WOMEN',price:189000,compare_at_price:229000,image_url:'https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=900&q=85',badge:'BEST',color:'OATMEAL',sizes:['S','M','L']},
