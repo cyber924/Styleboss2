@@ -377,6 +377,39 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   }catch(err){console.error("STYLEBOSS_HUB_GALLERY_ERROR",err);return json({error:err instanceof Error?err.message:"이미지허브 갤러리를 불러오지 못했습니다."},502);}
  }
 
+
+ if(p==="/api/admin/ai/product-page"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},401);
+  try{
+   const d=await readBody(req);if(!d)return json({error:"요청 내용을 확인해 주세요."},400);
+   const productId=String(d.product_id||""),pageCount=Number(d.page_count),imageIds=Array.isArray(d.image_ids)?d.image_ids.map((x:any)=>String(x)):[];
+   if(!productId||!Number.isInteger(pageCount)||pageCount<1||pageCount>6||imageIds.length<1||imageIds.length>8||new Set(imageIds).size!==imageIds.length)return json({error:"상품, 1~6페이지, 이미지 1~8장을 선택해 주세요."},400);
+   const product=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,gallery_json,color,sizes_json,description,marketing_copy,stock FROM products WHERE id=? AND active=1").bind(productId).first<any>();
+   if(!product)return json({error:"선택한 판매 상품을 찾을 수 없습니다."},404);
+   const hubImages=await Promise.all(imageIds.map(readPublicHubDocument));
+   if(hubImages.some(x=>!x.fashion))return json({error:"선택한 이미지 중 패션 이미지로 확인되지 않는 항목이 있습니다."},400);
+   const roles:Record<number,string[]>={1:["메인 비주얼과 핵심 구매 포인트"],2:["메인 비주얼","핏과 디자인 스토리"],3:["메인 비주얼","핏·디자인 디테일","옵션·구매 정보"],4:["메인 비주얼","핏과 실루엣","소재·디자인 디테일","옵션·구매 정보"],5:["메인 비주얼","핏과 실루엣","소재·디자인 디테일","컬러와 옵션","사이즈·구매 정보"],6:["메인 비주얼","핏과 실루엣","소재·디자인 디테일","컬러와 옵션","사이즈·구매 정보","스타일링·라이프스타일"]};
+   const productFacts={name:product.name,category:product.category_id,price:product.price,compare_at_price:product.compare_at_price,color:product.color,sizes:product.sizes_json,description:product.description,marketing_copy:product.marketing_copy,stock:product.stock};
+   const prompt="당신은 STYLEBOSS의 수석 패션 MD, 에디터, 상세페이지 아트디렉터다. 한국어로 실제 쇼핑몰에서 바로 쓸 수 있는 고급 패션 상세페이지 기획과 모든 카피를 작성한다. 상품 DB 정보와 첨부된 이미지의 실제 내용을 분석한다. 페이지 수는 정확히 "+pageCount+"개다. 각 페이지 역할은 순서대로 "+JSON.stringify(roles[pageCount])+" 이다. 각 페이지는 별도의 세로형 에디토리얼 페이지이며 페이지마다 서로 다른 레이아웃 리듬을 만든다. 이미지 ID는 다음 목록만 사용할 수 있다: "+JSON.stringify(hubImages.map(x=>({id:x.id,title:x.title,tags:x.tags})))+". 첨부 이미지의 ID 라벨과 실제 사진을 함께 확인해 해당 페이지에 가장 알맞은 사진을 1~3장씩 배치한다. 같은 사진 반복은 꼭 필요할 때만 허용한다. 사진은 연출·무드 참고일 수 있으므로 판매 상품과 동일하다고 단정하거나 다른 옷의 디테일을 해당 상품의 사실처럼 설명하지 않는다. 상품 DB에 없는 소재 혼용률, 원산지, 제조사, 치수, 기능, 인증, 세탁법은 만들지 않는다. 확인되지 않는 사실은 문구에서 제외하고 구매정보 페이지에 '상품 상세 정보 확인 필요'로 표시한다. 가격과 사이즈 등 상품 DB에 있는 사실은 정확히 반영한다. 각 페이지마다 짧고 세련된 eyebrow, 매력적인 제목, 구체적이고 과장 없는 본문을 작성한다. 허위 후기, 할인, 배송 약속을 만들지 않는다. JSON만 반환: {\"title\":\"전체 상세페이지 제목\",\"subtitle\":\"한 줄 설명\",\"sections\":[{\"id\":\"page-1\",\"type\":\"editorial\",\"eyebrow\":\"영문 2~4단어\",\"title\":\"페이지 제목\",\"body\":\"완성된 한국어 카피 2~4문장\",\"image_ids\":[\"선택 이미지 ID\"],\"layout\":\"hero|split|detail|collage|specs|lifestyle\",\"caption\":\"선택적 짧은 캡션\"}]}. sections는 정확히 "+pageCount+"개, image_ids는 제공된 ID만 사용한다. 상품 정보: "+JSON.stringify(productFacts);
+   const parts:any[]=[{text:prompt}];
+   for(const image of hubImages){parts.push({text:"참조 이미지 ID: "+image.id+" / 제목: "+image.title+" / 태그: "+image.tags.join(", ")});parts.push({inlineData:{mimeType:image.mimeType,data:image.base64}});}
+   if(!env.GEMINI_API_KEY)throw new Error("Cloudflare Workers 변수 GEMINI_API_KEY를 확인해 주세요.");
+   const model=env.GEMINI_MODEL||"gemini-3.8-flash",endpoint="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY);
+   const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts}],generationConfig:{responseMimeType:"application/json",temperature:0.7,maxOutputTokens:8192}}),signal:AbortSignal.timeout(90000)});
+   const result:any=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result?.error?.message||"Gemini 상세페이지 생성 오류 ("+response.status+")");
+   const output=result?.candidates?.[0]?.content?.parts?.map((x:any)=>x.text||"").join("")||"";if(!output)throw new Error("Gemini가 상세페이지 내용을 반환하지 않았습니다.");
+   const raw=JSON.parse(output.replace(/^\s*[\x60]{3}(?:json)?\s*/i,"").replace(/\s*[\x60]{3}$/,"").trim()),source=Array.isArray(raw.sections)?raw.sections:[];
+   if(source.length!==pageCount)throw new Error("AI가 요청한 페이지 수를 완성하지 못했습니다. 다시 생성해 주세요.");
+   const allowed=new Set(imageIds);
+   const sections=source.map((x:any,i:number)=>{
+    let ids=Array.isArray(x.image_ids)?x.image_ids.map((v:any)=>String(v)).filter((v:string)=>allowed.has(v)).slice(0,3):[];
+    if(!ids.length)ids=[imageIds[i%imageIds.length]];
+    return {id:"page-"+(i+1),type:"editorial",eyebrow:String(x.eyebrow||roles[pageCount][i]).slice(0,80),title:String(x.title||roles[pageCount][i]).slice(0,180),body:String(x.body||"").slice(0,1800),image_ids:ids,image_urls:ids.map((id:string)=>"/api/hub/"+encodeURIComponent(id)),layout:["hero","split","detail","collage","specs","lifestyle"].includes(x.layout)?x.layout:(i===0?"hero":i===pageCount-1?"lifestyle":"split"),caption:String(x.caption||"").slice(0,240)};
+   });
+   return json({ok:true,title:String(raw.title||product.name).slice(0,180),subtitle:String(raw.subtitle||"").slice(0,300),sections,source:"gemini-image-analysis"});
+  }catch(err){console.error("STYLEBOSS_AI_DETAIL_PAGE_ERROR",err);return json({error:err instanceof Error?err.message:"AI 상세페이지 제작에 실패했습니다."},502);}
+ }
+
  if(p==="/api/admin/product-pages"&&m==="GET"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const rows=await env.DB.prepare("SELECT p.id,p.name,p.slug,p.image_url,p.active,pp.status,pp.content_json,pp.updated_at FROM products p LEFT JOIN product_pages pp ON pp.product_id=p.id ORDER BY p.created_at DESC LIMIT 300").all<any>();return json({pages:rows.results.map((x:any)=>{let content:any[]=[];try{content=JSON.parse(x.content_json||"[]")}catch{}return {...x,content};})});}
  if(p.startsWith("/api/admin/product-pages/")&&(m==="POST"||m==="PUT")){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const id=decodeURIComponent(p.slice("/api/admin/product-pages/".length)),d=await readBody(req);if(!id||!Array.isArray(d?.content)||d.content.length>40)return json({error:"상세페이지 내용을 확인해 주세요."},400);const product=await env.DB.prepare("SELECT id FROM products WHERE id=?").bind(id).first();if(!product)return json({error:"연결할 상품을 찾을 수 없습니다."},404);const content=d.content.map((x:any)=>({type:["text","image","banner","feature"].includes(x?.type)?x.type:"text",title:String(x?.title||"").slice(0,180),body:String(x?.body||"").slice(0,8000),image_url:/^https?:\/\//i.test(String(x?.image_url||""))?String(x.image_url).slice(0,2000):""}));const status=d.status==="published"?"published":"draft";await env.DB.prepare("INSERT INTO product_pages(id,product_id,content_json,status,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(product_id) DO UPDATE SET content_json=excluded.content_json,status=excluded.status,updated_at=CURRENT_TIMESTAMP").bind(uid(),id,JSON.stringify(content),status).run();return json({ok:true,status});}
  if(p==="/api/admin/products"&&m==="GET"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const rows=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,marketing_copy,slug,stock,featured,active FROM products ORDER BY created_at DESC LIMIT 300").all<ProductRow>();return json({products:rows.results.map(productOut)});}
