@@ -34,3 +34,7 @@ CREATE TABLE IF NOT EXISTS milo_tasks (
 );
 CREATE INDEX IF NOT EXISTS idx_milo_tasks_user_created
   ON milo_tasks(user_id, created_at DESC);
+
+ALTER TABLE inquiries ADD COLUMN admin_reply TEXT;
+ALTER TABLE inquiries ADD COLUMN replied_at TEXT;
+ALTER TABLE inquiries ADD COLUMN replied_by TEXT REFERENCES users(id);
