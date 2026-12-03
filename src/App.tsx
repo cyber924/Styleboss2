@@ -19,7 +19,8 @@ function ProductDetail({product,products,onAdd,onOpen,onAskStylist,onBack,saved,
  const [size,setSize]=useState(product.sizes?.[0]||'ONE SIZE');
  const [qty,setQty]=useState(1);
  const [expanded,setExpanded]=useState('detail');
- useEffect(()=>{setSize(product.sizes?.[0]||'ONE SIZE');setQty(1);},[product.id]);
+ const [activeImage,setActiveImage]=useState(0);
+ useEffect(()=>{setSize(product.sizes?.[0]||'ONE SIZE');setQty(1);setActiveImage(0);},[product.id]);
  const images=Array.from(new Set([product.image_url,...(product.gallery_images||[])].filter(Boolean))).slice(0,9);
  const related=products.filter(p=>p.id!==product.id&&(p.category===product.category||p.category_id===product.category_id)).slice(0,4);
  const available=Number(product.stock??0)>0;
