@@ -364,16 +364,20 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
  if(p==="/api/admin/fashion-gallery"&&m==="GET"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},401);
   try{
+   const page=Math.max(1,Math.min(100,Number(u.searchParams.get("page")||1))),pageSize=15,q=String(u.searchParams.get("q")||"").trim().toLowerCase().slice(0,100);
    const base="https://firestore.googleapis.com/v1/projects/"+HUB_FIREBASE_PROJECT_ID+"/databases/(default)/documents";
-   const response=await fetch(base+":runQuery?key="+HUB_FIREBASE_WEB_API_KEY,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({structuredQuery:{select:{fields:[{fieldPath:"title"},{fieldPath:"tags"},{fieldPath:"visibility"},{fieldPath:"thumbUrl"},{fieldPath:"thumbnailUrl"},{fieldPath:"previewUrl"}]},from:[{collectionId:"images"}],where:{fieldFilter:{field:{fieldPath:"visibility"},op:"EQUAL",value:{stringValue:"public"}}},orderBy:[{field:{fieldPath:"__name__"},direction:"ASCENDING"}],limit:200}}),signal:AbortSignal.timeout(20000)});
+   const response=await fetch(base+":runQuery?key="+HUB_FIREBASE_WEB_API_KEY,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({structuredQuery:{select:{fields:[{fieldPath:"title"},{fieldPath:"tags"},{fieldPath:"visibility"},{fieldPath:"thumbUrl"},{fieldPath:"thumbnailUrl"},{fieldPath:"previewUrl"},{fieldPath:"smallUrl"}]},from:[{collectionId:"images"}],where:{fieldFilter:{field:{fieldPath:"visibility"},op:"EQUAL",value:{stringValue:"public"}}},orderBy:[{field:{fieldPath:"__name__"},direction:"ASCENDING"}],limit:500}}),signal:AbortSignal.timeout(20000)});
    if(!response.ok)throw new Error("이미지허브 조회 오류 ("+response.status+")");
-   const rows:any=await response.json(),images=rows.map((row:any)=>row.document).filter(Boolean).map((doc:any)=>{
+   const rows:any=await response.json(),all=rows.map((row:any)=>row.document).filter(Boolean).map((doc:any)=>{
     const f=doc.fields||{},id=String(doc.name||"").split("/").pop()||"",title=String(f.title?.stringValue||"이름 없는 이미지"),tags=(f.tags?.arrayValue?.values||[]).map((x:any)=>String(x.stringValue||"")).filter(Boolean);
     const text=(title+" "+tags.join(" ")).toLowerCase(),fashion=/패션|의류|옷|룩북|원피스|블라우스|재킷|자켓|셔츠|팬츠|스커트|코트|fashion|apparel|clothing|dress|shirt|jacket|coat|pants|skirt|outfit|lookbook/.test(text);
-    if(!fashion)return null;
-    return {id,title,tags,category:"패션",image_url:"/api/hub/"+encodeURIComponent(id),thumb_url:"/api/hub/"+encodeURIComponent(id)};
-   }).filter(Boolean);
-   return json({images,source:"hub-public",count:images.length});
+    if(!fashion||!id)return null;
+    const candidate=f.thumbUrl?.stringValue||f.thumbnailUrl?.stringValue||f.previewUrl?.stringValue||f.smallUrl?.stringValue||"";
+    const thumb=/^https:\/\//i.test(candidate)?candidate:"/api/hub/"+encodeURIComponent(id);
+    return {id,title,tags,category:"패션",image_url:"/api/hub/"+encodeURIComponent(id),thumb_url:thumb};
+   }).filter((x:any)=>x&&(!q||(x.title+" "+x.tags.join(" ")).toLowerCase().includes(q)));
+   const total=all.length,pages=Math.max(1,Math.ceil(total/pageSize)),safePage=Math.min(page,pages),images=all.slice((safePage-1)*pageSize,safePage*pageSize);
+   return json({images,source:"hub-public",count:images.length,total,page:safePage,page_size:pageSize,pages});
   }catch(err){console.error("STYLEBOSS_HUB_GALLERY_ERROR",err);return json({error:err instanceof Error?err.message:"이미지허브 갤러리를 불러오지 못했습니다."},502);}
  }
 
