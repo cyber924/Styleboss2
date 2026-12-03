@@ -365,7 +365,7 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},401);
   try{
    const base="https://firestore.googleapis.com/v1/projects/"+HUB_FIREBASE_PROJECT_ID+"/databases/(default)/documents";
-   const response=await fetch(base+":runQuery?key="+HUB_FIREBASE_WEB_API_KEY,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({structuredQuery:{from:[{collectionId:"images"}],where:{fieldFilter:{field:{fieldPath:"visibility"},op:"EQUAL",value:{stringValue:"public"}}},orderBy:[{field:{fieldPath:"__name__"},direction:"ASCENDING"}],limit:200}}),signal:AbortSignal.timeout(20000)});
+   const response=await fetch(base+":runQuery?key="+HUB_FIREBASE_WEB_API_KEY,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({structuredQuery:{select:{fields:[{fieldPath:"title"},{fieldPath:"tags"},{fieldPath:"visibility"},{fieldPath:"thumbUrl"},{fieldPath:"thumbnailUrl"},{fieldPath:"previewUrl"}]},from:[{collectionId:"images"}],where:{fieldFilter:{field:{fieldPath:"visibility"},op:"EQUAL",value:{stringValue:"public"}}},orderBy:[{field:{fieldPath:"__name__"},direction:"ASCENDING"}],limit:200}}),signal:AbortSignal.timeout(20000)});
    if(!response.ok)throw new Error("이미지허브 조회 오류 ("+response.status+")");
    const rows:any=await response.json(),images=rows.map((row:any)=>row.document).filter(Boolean).map((doc:any)=>{
     const f=doc.fields||{},id=String(doc.name||"").split("/").pop()||"",title=String(f.title?.stringValue||"이름 없는 이미지"),tags=(f.tags?.arrayValue?.values||[]).map((x:any)=>String(x.stringValue||"")).filter(Boolean);
