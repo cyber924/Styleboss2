@@ -381,20 +381,21 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
    if(requestedId)conversation=await env.DB.prepare("SELECT id,title FROM milo_conversations WHERE id=? AND user_id=?").bind(requestedId,actor.id).first<any>();
    if(!conversation){const id=uid(),title=message.slice(0,48);await env.DB.prepare("INSERT INTO milo_conversations(id,user_id,title) VALUES(?,?,?)").bind(id,actor.id,title).run();conversation={id,title};}
    await env.DB.prepare("INSERT INTO milo_messages(id,conversation_id,role,content) VALUES(?,?,'user',?)").bind(uid(),conversation.id,message).run();
-   const [history,products,orders,inventory,memberCount,campaigns]=await Promise.all([
+   const [history,products,orders,inventory,memberCount,campaigns,inquiries]=await Promise.all([
     env.DB.prepare("SELECT role,content FROM milo_messages WHERE conversation_id=? ORDER BY created_at DESC LIMIT 12").bind(conversation.id).all<any>(),
     env.DB.prepare("SELECT id,name,category_id,price,stock,active,featured,description FROM products ORDER BY created_at DESC LIMIT 40").all<any>(),
     env.DB.prepare("SELECT id,order_number,status,total,recipient,created_at FROM orders ORDER BY created_at DESC LIMIT 15").all<any>(),
     env.DB.prepare("SELECT COUNT(*) AS low_stock FROM products WHERE active=1 AND stock<=5").first<any>(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE status='active' OR status IS NULL").first<any>(),
-    env.DB.prepare("SELECT COUNT(*) AS count FROM campaigns WHERE status='published'").first<any>()
+    env.DB.prepare("SELECT COUNT(*) AS count FROM campaigns WHERE status='published'").first<any>(),
+    env.DB.prepare("SELECT id,email,subject,message,status,created_at FROM inquiries ORDER BY created_at DESC LIMIT 20").all<any>()
    ]);
    const transcript=history.results.reverse().map((x:any)=>({role:x.role,content:x.content}));
-   const context={admin:{name:actor.name,email:actor.email},products:products.results,latest_orders:orders.results,low_stock_products:Number(inventory?.low_stock||0),member_count:Number(memberCount?.count||0),published_campaigns:Number(campaigns?.count||0)};
-   const prompt="너는 STYLEBOSS의 최고 운영 책임자이자 패션 MD, 고객경험 매니저인 MILO다. 한국어로 간결하고 정확하게 답한다. 제공된 실제 운영 데이터만 사실로 말하며 모르는 것은 모른다고 한다. 외부 결제는 연동되어 있다고 가정하지 않는다. 관리자에게 상품/주문/재고/회원/기획전/매출/고객 문의/스타일 콘텐츠 관련 운영 조언을 제공한다. 사용자가 단순 질문이면 reply로 답하고 action은 null. 실제 데이터 변경이나 상품 생성·수정·주문 상태 변경·재고 조정·추천상품 변경을 명시적으로 요청한 경우에만 실행 가능한 action 제안을 만든다. action은 즉시 실행하지 않으며 관리자가 승인해야 한다. action type은 create_product, rewrite_product, update_order_status, adjust_inventory, feature_products 중 하나만 가능. create_product payload는 상품 필드 name,category_id,price,compare_at_price,badge,color,sizes,stock,description,marketing_copy. rewrite_product payload는 product_id. update_order_status payload는 order_id,status. adjust_inventory payload는 product_id,delta,note. feature_products payload는 product_ids 배열. ID는 반드시 제공된 데이터의 실제 ID만 사용한다. 데이터에 없는 주문·상품을 지어내지 않는다. 주문 취소·환불은 실제 결제/환불 API가 연결되어 있지 않으므로 상태만 임의 변경하도록 제안하지 말고 담당자 확인이 필요하다고 답한다. JSON 형식 {reply:string, action:null|{type:string,title:string,summary:string,payload:object}}만 반환한다. 대화 기록: "+JSON.stringify(transcript)+"\n현재 운영 데이터: "+JSON.stringify(context)+"\n관리자 요청: "+message;
+   const context={admin:{name:actor.name,email:actor.email},products:products.results,latest_orders:orders.results,low_stock_products:Number(inventory?.low_stock||0),member_count:Number(memberCount?.count||0),published_campaigns:Number(campaigns?.count||0),recent_customer_inquiries:inquiries.results};
+   const prompt="너는 STYLEBOSS의 최고 운영 책임자이자 패션 MD, 고객경험 매니저인 MILO다. 한국어로 간결하고 정확하게 답한다. 제공된 실제 운영 데이터만 사실로 말하며 모르는 것은 모른다고 한다. 외부 결제는 연동되어 있다고 가정하지 않는다. 관리자에게 상품/주문/재고/회원/기획전/매출/고객 문의/스타일 콘텐츠 관련 운영 조언을 제공한다. 사용자가 단순 질문이면 reply로 답하고 action은 null. 실제 데이터 변경이나 상품 생성·수정·주문 상태 변경·재고 조정·추천상품 변경을 명시적으로 요청한 경우에만 실행 가능한 action 제안을 만든다. action은 즉시 실행하지 않으며 관리자가 승인해야 한다. action type은 create_product, rewrite_product, update_order_status, adjust_inventory, feature_products, reply_inquiry 중 하나만 가능. create_product payload는 상품 필드 name,category_id,price,compare_at_price,badge,color,sizes,stock,description,marketing_copy. rewrite_product payload는 product_id. update_order_status payload는 order_id,status. adjust_inventory payload는 product_id,delta,note. feature_products payload는 product_ids 배열. reply_inquiry payload는 inquiry_id, reply. ID는 반드시 제공된 데이터의 실제 ID만 사용한다. 데이터에 없는 주문·상품을 지어내지 않는다. 주문 취소·환불은 실제 결제/환불 API가 연결되어 있지 않으므로 상태만 임의 변경하도록 제안하지 말고 담당자 확인이 필요하다고 답한다. JSON 형식 {reply:string, action:null|{type:string,title:string,summary:string,payload:object}}만 반환한다. 대화 기록: "+JSON.stringify(transcript)+"\n현재 운영 데이터: "+JSON.stringify(context)+"\n관리자 요청: "+message;
    const raw=await geminiJson(env,prompt),reply=String(raw.reply||"요청을 확인했습니다. 필요한 내용을 조금 더 알려주세요.").slice(0,5000);
    let action:any=null,taskId:string|null=null;
-   const allowed=["create_product","rewrite_product","update_order_status","adjust_inventory","feature_products"];
+   const allowed=["create_product","rewrite_product","update_order_status","adjust_inventory","feature_products","reply_inquiry"];
    if(raw.action&&allowed.includes(String(raw.action.type))){
     const payload=raw.action.payload&&typeof raw.action.payload==="object"?raw.action.payload:{};
     const type=String(raw.action.type);
@@ -402,6 +403,7 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
     else if(type==="update_order_status"&&!orders.results.some((x:any)=>x.id===String(payload.order_id||"")))action=null;
     else if(type==="adjust_inventory"&&!products.results.some((x:any)=>x.id===String(payload.product_id||"")))action=null;
     else if(type==="feature_products"&&(!Array.isArray(payload.product_ids)||payload.product_ids.some((id:string)=>!products.results.some((x:any)=>x.id===id))))action=null;
+    else if(type==="reply_inquiry"&&(!inquiries.results.some((x:any)=>x.id===String(payload.inquiry_id||""))||!String(payload.reply||"").trim()))action=null;
     else action={type,title:String(raw.action.title||"마일로 작업 승인").slice(0,120),summary:String(raw.action.summary||"관리자 승인 후 실행합니다.").slice(0,500),payload};
     if(action){taskId=uid();await env.DB.prepare("INSERT INTO milo_tasks(id,user_id,conversation_id,action_type,summary,status,payload_json) VALUES(?,?,?,?,?,'awaiting_approval',?)").bind(taskId,actor.id,conversation.id,action.type,action.summary,JSON.stringify(action.payload)).run();}
    }
@@ -433,6 +435,9 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
     const id=String(payload.product_id||""),delta=Number(payload.delta);if(!Number.isInteger(delta)||delta===0||Math.abs(delta)>1000)throw new Error("재고 변경 수량은 ±1,000 이내의 정수여야 합니다.");
     const product=await env.DB.prepare("SELECT id,stock FROM products WHERE id=? AND active=1").bind(id).first<any>();if(!product||Number(product.stock)+delta<0)throw new Error("상품 재고를 확인해 주세요.");
     await env.DB.batch([env.DB.prepare("UPDATE products SET stock=stock+?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(delta,id),env.DB.prepare("INSERT INTO inventory_movements(id,product_id,delta,reason,reference_id,created_by) VALUES(?,?,?,'milo_admin_adjustment',?,?)").bind(uid(),id,delta,String(payload.note||"마일로 관리자 재고 조정").slice(0,200),actor.id)]);result={ok:true,product_id:id,stock:Number(product.stock)+delta};
+   }else if(task.action_type==="reply_inquiry"){
+    const inquiryId=String(payload.inquiry_id||""),reply=String(payload.reply||"").trim().slice(0,5000);if(!reply)throw new Error("고객 답변 내용을 확인해 주세요.");
+    const updated=await env.DB.prepare("UPDATE inquiries SET admin_reply=?,status='answered',replied_at=CURRENT_TIMESTAMP,replied_by=? WHERE id=?").bind(reply,actor.id,inquiryId).run();if(!updated.meta.changes)throw new Error("고객 문의를 찾을 수 없습니다.");result={ok:true,inquiry_id:inquiryId,reply};
    }else if(task.action_type==="feature_products"){
     const ids=Array.isArray(payload.product_ids)?payload.product_ids.map(String).slice(0,8):[];if(!ids.length)throw new Error("추천 상품을 선택하지 않았습니다.");
     const valid=await env.DB.prepare("SELECT id FROM products WHERE active=1 AND id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all<any>();if(valid.results.length!==ids.length)throw new Error("일부 상품이 판매 중이 아닙니다.");
