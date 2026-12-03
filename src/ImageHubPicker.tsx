@@ -18,7 +18,7 @@ export default function ImageHubPicker({selectedIds,onSelectionChange,maxSelecti
   setLoading(true);setError('');
   try{
    const params=new URLSearchParams({page:String(nextPage),page_size:'15',q:search});
-   const response=await fetch('/api/admin/fashion-gallery?'+params.toString(),{credentials:'include',cache:'no-store'});
+   const response=await fetch('/api/admin/fashion-gallery?'+params.toString()+'&_refresh='+Date.now(),{credentials:'include',cache:'no-store'});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(data.error||'이미지 허브를 불러오지 못했습니다.');
    const list:Array<HubImage>=Array.isArray(data.images)?data.images:[];
@@ -30,14 +30,13 @@ export default function ImageHubPicker({selectedIds,onSelectionChange,maxSelecti
  const toggle=(image:HubImage)=>{
   const next=selectedSet.has(image.id)?selectedIds.filter(id=>id!==image.id):selectedIds.length<maxSelection?[...selectedIds,image.id]:selectedIds;
   if(next.length===selectedIds.length&&next.every((id,i)=>id===selectedIds[i]))return;
-  setSelectedCache(old=>({...old,[image.id]:image}));
-  const resolved=next.map(id=>id===image.id?image:selectedCache[id]).filter(Boolean);
-  onSelectionChange(next,resolved);
+  const cache={...selectedCache,[image.id]:image};setSelectedCache(cache);
+  onSelectionChange(next,next.map(id=>cache[id]).filter(Boolean));
  };
  return <section className="hub-picker">
   <div className="hub-picker-head">
    <div><p className="eyebrow">PUBLIC IMAGE HUB</p><h3>{title} <span>{total.toLocaleString('ko-KR')}</span></h3><p>{description} 한 페이지 15개씩 표시합니다.</p></div>
-   <label className="hub-picker-search"><Search size={14}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="이미지 제목·태그 검색"/></label>
+   <div className="hub-picker-actions"><label className="hub-picker-search"><Search size={14}/><input value={query} onChange={e=>{setPage(1);setQuery(e.target.value);}} placeholder="이미지 제목·태그 검색"/></label><button type="button" className="hub-picker-refresh" disabled={loading} onClick={()=>load(1,query)}><RefreshCw size={14} className={loading?"spin":""}/> 최신 이미지 불러오기</button></div>
   </div>
   {error&&<div className="hub-picker-error">{error}<button type="button" onClick={()=>load(1,query)}>다시 시도</button></div>}
   {loading?<div className="hub-picker-loading"><RefreshCw size={16} className="spin"/> 이미지 15개를 불러오는 중입니다.</div>:items.length===0?<p className="admin-muted">조건에 맞는 공개 패션 이미지가 없습니다.</p>:
