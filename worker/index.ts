@@ -364,6 +364,13 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   try{const rows=await env.DB.prepare("SELECT id,title,created_at,updated_at FROM milo_conversations WHERE user_id=? ORDER BY updated_at DESC LIMIT 30").bind(actor.id).all<any>();return json({conversations:rows.results});}
   catch(err){console.error("MILO_CONVERSATIONS_ERROR",err);return json({error:"마일로 기억 테이블이 없습니다. 0004_milo_agent.sql을 D1에 적용해 주세요."},503);}
  }
+ if(p==="/api/admin/milo/messages"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const id=String(u.searchParams.get("conversation_id")||"");
+  const owned=await env.DB.prepare("SELECT id FROM milo_conversations WHERE id=? AND user_id=?").bind(id,actor.id).first<any>();if(!owned)return json({error:"대화를 찾을 수 없습니다."},404);
+  const rows=await env.DB.prepare("SELECT id,role,content,created_at FROM milo_messages WHERE conversation_id=? ORDER BY created_at ASC LIMIT 100").bind(id).all<any>();
+  return json({messages:rows.results});
+ }
  if(p==="/api/admin/milo/chat"&&m==="POST"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
   try{
