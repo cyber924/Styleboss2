@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {ArrowLeft,Box,ClipboardList,LayoutDashboard,LogOut,PackagePlus,RefreshCw,Save,ShieldCheck,Trash2,Users,Sparkles,BarChart3,FileEdit,Plus,Eye} from 'lucide-react';
-type Product={id:string;name:string;category_id:string;price:number;compare_at_price:number|null;image_url:string;gallery_images?:string[];badge?:string|null;color?:string|null;sizes:string[];description:string;marketing_copy?:string;stock:number;featured:number;active?:number};
+type Product={id:string;name:string;slug?:string;category_id:string;price:number;compare_at_price:number|null;image_url:string;gallery_images?:string[];badge?:string|null;color?:string|null;sizes:string[];description:string;marketing_copy?:string;stock:number;featured:number;active?:number};
 type User={id:string;email:string;name:string;role:string;status?:string;created_at?:string;updated_at?:string};type Order={id:string;order_number:string;status:string;total:number;subtotal:number;shipping_fee:number;recipient:string;phone:string;address1:string;address2:string;customer_email:string;created_at:string;items:{product_name:string;size:string;quantity:number;unit_price:number;image_url:string}[]};
 const money=(v:number)=>new Intl.NumberFormat('ko-KR').format(v)+'원';
 const blank=():Partial<Product>=>({name:'',category_id:'cat-women',price:0,compare_at_price:null,image_url:'',gallery_images:[],badge:'',color:'',sizes:['S','M','L'],description:'',stock:0,featured:0});
