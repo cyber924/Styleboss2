@@ -357,6 +357,26 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
    await env.DB.prepare("UPDATE products SET featured=0 WHERE active=1").run();await env.DB.batch(ids.map((id:string)=>env.DB.prepare("UPDATE products SET featured=1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id)));return json({ok:true,recommended_ids:ids,reason:String(raw.reason||"AI 추천")});
   }catch(err){console.error("STYLEBOSS_AI_RECOMMEND_ERROR",err);return json({error:err instanceof Error?err.message:"AI 추천 상품 선정 실패"},502);}
  }
+
+ if(p.startsWith("/api/hub/")&&m==="GET"){
+  try{const id=decodeURIComponent(p.slice("/api/hub/".length));const image=await readPublicHubDocument(id);const bytes=Uint8Array.from(atob(image.base64),c=>c.charCodeAt(0));return new Response(bytes,{headers:{"content-type":image.mimeType,"cache-control":"public, max-age=3600, s-maxage=86400","x-content-type-options":"nosniff"}});}catch(err){return json({error:err instanceof Error?err.message:"이미지를 불러오지 못했습니다."},404);}
+ }
+ if(p==="/api/admin/fashion-gallery"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},401);
+  try{
+   const base="https://firestore.googleapis.com/v1/projects/"+HUB_FIREBASE_PROJECT_ID+"/databases/(default)/documents";
+   const response=await fetch(base+":runQuery?key="+HUB_FIREBASE_WEB_API_KEY,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({structuredQuery:{from:[{collectionId:"images"}],where:{fieldFilter:{field:{fieldPath:"visibility"},op:"EQUAL",value:{stringValue:"public"}}},orderBy:[{field:{fieldPath:"__name__"},direction:"ASCENDING"}],limit:200}}),signal:AbortSignal.timeout(20000)});
+   if(!response.ok)throw new Error("이미지허브 조회 오류 ("+response.status+")");
+   const rows:any=await response.json(),images=rows.map((row:any)=>row.document).filter(Boolean).map((doc:any)=>{
+    const f=doc.fields||{},id=String(doc.name||"").split("/").pop()||"",title=String(f.title?.stringValue||"이름 없는 이미지"),tags=(f.tags?.arrayValue?.values||[]).map((x:any)=>String(x.stringValue||"")).filter(Boolean);
+    const text=(title+" "+tags.join(" ")).toLowerCase(),fashion=/패션|의류|옷|룩북|원피스|블라우스|재킷|자켓|셔츠|팬츠|스커트|코트|fashion|apparel|clothing|dress|shirt|jacket|coat|pants|skirt|outfit|lookbook/.test(text);
+    if(!fashion)return null;
+    return {id,title,tags,category:"패션",image_url:"/api/hub/"+encodeURIComponent(id),thumb_url:"/api/hub/"+encodeURIComponent(id)};
+   }).filter(Boolean);
+   return json({images,source:"hub-public",count:images.length});
+  }catch(err){console.error("STYLEBOSS_HUB_GALLERY_ERROR",err);return json({error:err instanceof Error?err.message:"이미지허브 갤러리를 불러오지 못했습니다."},502);}
+ }
+
  if(p==="/api/admin/product-pages"&&m==="GET"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const rows=await env.DB.prepare("SELECT p.id,p.name,p.slug,p.image_url,p.active,pp.status,pp.content_json,pp.updated_at FROM products p LEFT JOIN product_pages pp ON pp.product_id=p.id ORDER BY p.created_at DESC LIMIT 300").all<any>();return json({pages:rows.results.map((x:any)=>{let content:any[]=[];try{content=JSON.parse(x.content_json||"[]")}catch{}return {...x,content};})});}
  if(p.startsWith("/api/admin/product-pages/")&&(m==="POST"||m==="PUT")){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const id=decodeURIComponent(p.slice("/api/admin/product-pages/".length)),d=await readBody(req);if(!id||!Array.isArray(d?.content)||d.content.length>40)return json({error:"상세페이지 내용을 확인해 주세요."},400);const product=await env.DB.prepare("SELECT id FROM products WHERE id=?").bind(id).first();if(!product)return json({error:"연결할 상품을 찾을 수 없습니다."},404);const content=d.content.map((x:any)=>({type:["text","image","banner","feature"].includes(x?.type)?x.type:"text",title:String(x?.title||"").slice(0,180),body:String(x?.body||"").slice(0,8000),image_url:/^https?:\/\//i.test(String(x?.image_url||""))?String(x.image_url).slice(0,2000):""}));const status=d.status==="published"?"published":"draft";await env.DB.prepare("INSERT INTO product_pages(id,product_id,content_json,status,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(product_id) DO UPDATE SET content_json=excluded.content_json,status=excluded.status,updated_at=CURRENT_TIMESTAMP").bind(uid(),id,JSON.stringify(content),status).run();return json({ok:true,status});}
  if(p==="/api/admin/products"&&m==="GET"){const user=await userFor(req,env);if(user?.role!=="admin")return json({error:"관리자 로그인이 필요합니다."},401);const rows=await env.DB.prepare("SELECT id,name,category_id,price,compare_at_price,image_url,badge,color,sizes_json,description,marketing_copy,slug,stock,featured,active FROM products ORDER BY created_at DESC LIMIT 300").all<ProductRow>();return json({products:rows.results.map(productOut)});}
