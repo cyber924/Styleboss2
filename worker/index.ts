@@ -139,7 +139,7 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
  if(p==="/api/admin/sales"&&m==="GET"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
   const from=u.searchParams.get("from")||new Date(Date.now()-29*86400000).toISOString().slice(0,10),to=u.searchParams.get("to")||new Date().toISOString().slice(0,10);
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(from)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(to)||from>to)return json({error:"조회 기간을 확인해 주세요."},400);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return json({error:"조회 기간을 확인해 주세요."},400);
   try{
    const range="date(o.created_at) BETWEEN ? AND ?";
    const summary=await env.DB.prepare("SELECT COUNT(*) AS order_count,COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled','refunded') THEN o.total ELSE 0 END),0) AS order_sales,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN o.total ELSE 0 END),0) AS confirmed_sales,COALESCE(SUM(CASE WHEN o.status='pending_payment' THEN o.total ELSE 0 END),0) AS pending_sales,COALESCE(SUM(CASE WHEN o.status IN ('cancelled','refunded') THEN o.total ELSE 0 END),0) AS cancelled_sales,COALESCE(SUM(CASE WHEN o.status='refunded' THEN o.total ELSE 0 END),0) AS refunded_sales FROM orders o WHERE "+range).bind(from,to).first<any>();
