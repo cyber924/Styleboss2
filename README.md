@@ -1,22 +1,34 @@
-# Styleboss2
+# STYLEBOSS2
 
-Premium fashion commerce platform rebuilt for Cloudflare.
+Cloudflare Workers + D1 기반 패션 커머스 및 AI 운영 플랫폼.
 
 ## Stack
 - React + Vite + TypeScript
 - Cloudflare Workers + D1
-- Cloudflare R2 for product media
-- Gemini API through Worker secrets
-- Payment provider integration after provider credentials are configured
+- Gemini API (Worker variables)
+- Public fashion images from IMAGE HUB
+- Admin session: D1 sessions + HttpOnly cookie
 
-## Cloudflare setup
-1. D1 database name: `styleboss2`. Its ID is configured in `wrangler.toml`.
-2. Apply migrations: `npx wrangler d1 migrations apply styleboss2 --remote`.
-3. Create R2 bucket `styleboss2-media`.
-4. Set Worker secrets `JWT_SECRET` and `ADMIN_SETUP_TOKEN`.
-5. Deploy using `npm run deploy`.
+## Cloudflare
+- D1 database: `styleboss2`
+- Deploy: GitHub main branch → Cloudflare Workers
+- Required Worker variables:
+  - `GEMINI_API_KEY`
+  - `GEMINI_MODEL` (recommended: `gemini-3.8-flash`)
 
-## Initial administrator
-POST `/api/admin/bootstrap` once with header `x-admin-setup-token` and JSON body containing email, name, and a password of at least 12 characters. The endpoint closes after the first administrator is created. Public registration can only create customer accounts.
+STYLEBOSS2 does not require `JWT_SECRET` or `ADMIN_SETUP_TOKEN` for the current session-based login flow.
 
-No legacy customer/order/product data is imported. Migration `0002_demo_catalog.sql` seeds eight sample products for initial storefront testing.
+## Database migrations
+Apply the existing migrations already used by this database. New Milo functionality adds:
+- `migrations/0004_milo_agent.sql`
+
+Apply that SQL to the remote `styleboss2` D1 database before opening Admin → Milo Agent. It creates conversation memory, message history, task audit records, and customer inquiry reply fields.
+
+## Image Hub
+The admin image picker uses the public fashion image collection and displays 15 thumbnails per page. The first selected product image becomes the main image; remaining selections become gallery images. Product detail-page sections can select and reorder the same public images.
+
+## Milo
+Milo is available only to authenticated administrators. It can answer operational questions and propose product, inventory, order-status, recommendation, and customer-inquiry actions. Changes are never executed automatically: an administrator must approve each proposed action.
+
+## Payments
+No live card-payment processing is enabled by this build. Order and sales records are managed independently of a real payment gateway.
