@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Admin from './Admin';
 import { ArrowRight, ArrowUpRight, ShoppingBag, Check, ChevronDown, Heart, Menu, Search, SlidersHorizontal, Sparkles, UserRound, X } from 'lucide-react';
 
-type Product={id:string;name:string;category:string;category_id?:string;slug?:string;price:number;compare_at_price?:number|null;image_url:string;badge?:string|null;color?:string|null;sizes?:string[];description?:string;stock?:number;featured?:number;};
+type Product={id:string;name:string;category:string;category_id?:string;slug?:string;price:number;compare_at_price?:number|null;image_url:string;gallery_images?:string[];badge?:string|null;color?:string|null;sizes?:string[];description?:string;stock?:number;featured?:number;};
 type Campaign={id:string;campaign_title:string;subtitle:string;editorial_intro:string;banner_headline:string;banner_copy:string;image_url:string;link_url:string;seo_title:string;seo_description:string;products:Product[]};
 const demo:Product[]=[
 {id:'p01',name:'Soft Tailored Blazer',category:'WOMEN',price:189000,compare_at_price:229000,image_url:'https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=900&q=85',badge:'BEST',color:'OATMEAL',sizes:['S','M','L']},
@@ -20,12 +20,13 @@ function ProductDetail({product,products,onAdd,onOpen,onAskStylist,onBack,saved,
  const [qty,setQty]=useState(1);
  const [expanded,setExpanded]=useState('detail');
  useEffect(()=>{setSize(product.sizes?.[0]||'ONE SIZE');setQty(1);},[product.id]);
+ const images=Array.from(new Set([product.image_url,...(product.gallery_images||[])].filter(Boolean))).slice(0,9);
  const related=products.filter(p=>p.id!==product.id&&(p.category===product.category||p.category_id===product.category_id)).slice(0,4);
  const available=Number(product.stock??0)>0;
  return <main className="product-detail-page">
   <div className="product-detail-breadcrumb"><button onClick={onBack}>HOME</button><span>/</span><button onClick={onBack}>SHOP</button><span>/</span><span>{product.category}</span><span>/</span><b>{product.name}</b></div>
   <section className="product-detail-layout">
-   <div className="product-detail-gallery"><div className="product-detail-main-image"><img src={product.image_url||'https://placehold.co/900x1200?text=STYLEBOSS'} alt={product.name}/>{product.badge&&<span className="product-badge">{product.badge}</span>}</div><div className="product-detail-image-caption"><span>STYLEBOSS EDITORIAL</span><span>PRODUCT DETAIL</span></div></div>
+   <div className="product-detail-gallery"><div className="product-detail-main-image"><img src={images[activeImage]||'https://placehold.co/900x1200?text=STYLEBOSS'} alt={product.name+' 상품 이미지 '+(activeImage+1)}/>{product.badge&&<span className="product-badge">{product.badge}</span>}</div>{images.length>1&&<div className="product-detail-thumbnails">{images.map((src,index)=><button key={src} className={activeImage===index?'active':''} onClick={()=>setActiveImage(index)} aria-label={'상품 이미지 '+(index+1)}><img src={src} alt=""/></button>)}</div>}<div className="product-detail-image-caption"><span>STYLEBOSS EDITORIAL</span><span>{String(activeImage+1).padStart(2,'0')} / {String(images.length).padStart(2,'0')}</span></div></div>
    <div className="product-detail-summary">
     <p className="eyebrow">{product.category} · CURATED BY STYLEBOSS</p><h1>{product.name}</h1>
     <div className="product-detail-price">{won(product.price)}{product.compare_at_price&&product.compare_at_price>product.price&&<><del>{won(product.compare_at_price)}</del><span className="product-discount">{Math.round((1-product.price/product.compare_at_price)*100)}% OFF</span></>}</div>
