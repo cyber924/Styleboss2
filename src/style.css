@@ -301,3 +301,12 @@
 .product-page-existing>button b{font-size:11px;font-weight:500}
 .product-page-existing>button small,.product-page-existing>button>span:last-child{font-size:9px;color:#88847b}
 @media(max-width:640px){.product-page-picker{align-items:stretch}.product-page-picker label{min-width:100%}.product-page-block-toolbar{align-items:flex-start}.product-page-savebar{position:static}.product-page-savebar>span{width:100%}}
+
+.product-page-live-preview{margin-top:22px;padding:20px;background:#f7f6f2;border:1px solid #e5e2da;overflow:hidden}
+.product-page-live-preview>h3{font-size:15px;font-weight:500;margin:7px 0 16px}
+.product-page-live-preview .product-content-block{margin:20px auto;padding:0 12px}
+.product-page-live-preview .product-content-banner{min-height:180px}
+.product-page-live-preview .product-content-feature{padding:18px;gap:18px}
+.product-page-live-preview .product-content-block h2{font-size:18px}
+.product-page-live-preview .product-content-block p{font-size:10px}
+@media(max-width:640px){.product-page-live-preview .product-content-feature{grid-template-columns:1fr}}
