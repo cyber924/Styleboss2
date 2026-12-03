@@ -28,6 +28,26 @@ async function geminiJson(env:Env,prompt:string){
  if(!output)throw new Error('Gemini가 결과를 반환하지 않았습니다.');
  return JSON.parse(output.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim());
 }
+
+const HUB_FIREBASE_PROJECT_ID="studio-9240700230-1dd9a";
+const HUB_FIREBASE_WEB_API_KEY="AIzaSyDEpFAsf1fI65xXklKYsukAWFYw5bzaHyc";
+async function readPublicHubDocument(id:string){
+ if(!/^[\w-]{1,150}$/.test(id))throw new Error("이미지 ID가 올바르지 않습니다.");
+ const base="https://firestore.googleapis.com/v1/projects/"+HUB_FIREBASE_PROJECT_ID+"/databases/(default)/documents/images/"+encodeURIComponent(id)+"?key="+HUB_FIREBASE_WEB_API_KEY;
+ const response=await fetch(base,{signal:AbortSignal.timeout(18000)});
+ if(!response.ok)throw new Error("이미지허브 원본 조회 실패 ("+response.status+")");
+ const doc:any=await response.json(),fields=doc.fields||{};
+ if(fields.visibility?.stringValue!=="public")throw new Error("공개 이미지가 아닙니다.");
+ const dataUrl=fields.dataUrl?.stringValue||"";
+ const match=dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+ if(!match)throw new Error("이미지 데이터가 없거나 지원하지 않는 형식입니다.");
+ const tags=(fields.tags?.arrayValue?.values||[]).map((x:any)=>String(x.stringValue||"")).filter(Boolean);
+ const title=String(fields.title?.stringValue||"이름 없는 이미지");
+ const categoryText=(title+" "+tags.join(" ")).toLowerCase();
+ const fashion=/패션|의류|옷|룩북|원피스|블라우스|재킷|자켓|셔츠|팬츠|스커트|코트|fashion|apparel|clothing|dress|shirt|jacket|coat|pants|skirt|outfit|lookbook/.test(categoryText);
+ return {id,title,tags,dataUrl,mimeType:match[1],base64:match[2],fashion};
+}
+
 const cleanAiProduct=(x:any)=>({name:String(x.name||'').slice(0,160),category_id:['cat-new','cat-women','cat-men','cat-acc'].includes(x.category_id)?x.category_id:'cat-women',price:Math.max(0,Math.round(Number(x.price)||0)),compare_at_price:x.compare_at_price==null?null:Math.max(0,Math.round(Number(x.compare_at_price)||0)),image_url:'',badge:String(x.badge||'NEW').slice(0,30),color:String(x.color||'').slice(0,80),sizes:Array.isArray(x.sizes)?x.sizes.map((v:any)=>String(v).slice(0,20)).slice(0,12):['S','M','L'],stock:Math.max(0,Math.round(Number(x.stock)||0)),description:String(x.description||'').slice(0,4000),marketing_copy:String(x.marketing_copy||'').slice(0,1000),featured:0});
 function productInsert(env:Env,p:any){const id=uid();const slug=(String(p.name||"styleboss-item").toLowerCase().replace(/[^a-z0-9가-힣]+/g,"-").replace(/^-|-$/g,"").slice(0,100)||"styleboss-item")+"-"+id.slice(0,8);return {id,statement:env.DB.prepare("INSERT INTO products(id,category_id,name,slug,description,marketing_copy,price,compare_at_price,image_url,gallery_json,badge,color,sizes_json,stock,featured,active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)").bind(id,p.category_id,p.name,slug,p.description,p.marketing_copy||"",p.price,p.compare_at_price,p.image_url||"",JSON.stringify(Array.isArray(p.gallery_images)?p.gallery_images:[]),p.badge||null,p.color||null,JSON.stringify(p.sizes||[]),Math.max(0,Number(p.stock)||0),p.featured?1:0)};}
 const sessionCookie=(token:string)=>"sb_session="+token+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800";
