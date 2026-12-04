@@ -226,12 +226,12 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
    if(!["naver","musinsa","coupang","other"].includes(source))return json({error:"데이터 출처를 선택해 주세요."},400);
    if(!rows.length||rows.length>500)return json({error:"CSV 상품은 1~500개까지 업로드할 수 있습니다."},400);
    if(!["popular","search","price"].includes(dataType))return json({error:"데이터 유형을 확인해 주세요."},400);
-   const uploadId=uid(),normalizedDate=/^\\d{4}-\\d{2}-\\d{2}/.test(collectedAt)?collectedAt.slice(0,10):new Date().toISOString().slice(0,10);
+   const uploadId=uid(),normalizedDate=/^\d{4}-\d{2}-\d{2}/.test(collectedAt)?collectedAt.slice(0,10):new Date().toISOString().slice(0,10);
    await env.DB.prepare("INSERT INTO market_uploads(id,source,category,data_type,collected_at,file_name,row_count) VALUES(?,?,?,?,?,?,?)").bind(uploadId,source,category,dataType,normalizedDate,fileName,rows.length).run();
    let imported=0,skipped=0;
    for(const row of rows){
     const name=String(row?.product_name||"").trim().slice(0,300),url=String(row?.product_url||"").trim().slice(0,1500),image=String(row?.image_url||"").trim().slice(0,1500),price=Math.round(Number(row?.price)||0),rank=Number.isFinite(Number(row?.rank))&&Number(row?.rank)>0?Math.floor(Number(row.rank)):null;
-    if(!name||!url||!/^https:\\/\\//i.test(url)||!Number.isSafeInteger(price)||price<0){skipped++;continue;}
+    if(!name||!url||!/^https:\/\//i.test(url)||!Number.isSafeInteger(price)||price<0){skipped++;continue;}
     const externalKey=String(row?.external_key||url).trim().slice(0,500),productId=uid(),brand=String(row?.brand||"").trim().slice(0,160),rowCategory=String(row?.category||category).trim().slice(0,80);
     await env.DB.prepare("INSERT INTO market_external_products(id,source,external_key,product_name,brand,category,product_url,image_url) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(source,external_key) DO UPDATE SET product_name=excluded.product_name,brand=CASE WHEN excluded.brand<>'' THEN excluded.brand ELSE market_external_products.brand END,category=CASE WHEN excluded.category<>'' THEN excluded.category ELSE market_external_products.category END,product_url=excluded.product_url,image_url=CASE WHEN excluded.image_url<>'' THEN excluded.image_url ELSE market_external_products.image_url END,updated_at=CURRENT_TIMESTAMP").bind(productId,source,externalKey,name,brand,rowCategory,url,image).run();
     const saved=await env.DB.prepare("SELECT id FROM market_external_products WHERE source=? AND external_key=?").bind(source,externalKey).first<any>();
