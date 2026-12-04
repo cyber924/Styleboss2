@@ -218,6 +218,53 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
   const id=decodeURIComponent(p.slice("/api/admin/coupons/".length));const r=await env.DB.prepare("UPDATE coupons SET active=0 WHERE id=?").bind(id).run();return r.meta.changes?json({ok:true}):json({error:"쿠폰을 찾을 수 없습니다."},404);
  }
+
+ if(p==="/api/admin/product-analysis"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{
+   const products=await env.DB.prepare("SELECT p.id,p.name,p.category_id,p.price,p.compare_at_price,p.stock,p.color,p.image_url,p.created_at,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN oi.quantity ELSE 0 END),0) AS units_sold,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN oi.quantity*oi.unit_price ELSE 0 END),0) AS sales FROM products p LEFT JOIN order_items oi ON oi.product_id=p.id LEFT JOIN orders o ON o.id=oi.order_id WHERE p.active=1 GROUP BY p.id ORDER BY units_sold DESC,sales DESC,p.created_at DESC LIMIT 100").all<any>();
+   const categories=await env.DB.prepare("SELECT COALESCE(p.category_id,'미분류') AS category,COUNT(DISTINCT p.id) AS product_count,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN oi.quantity ELSE 0 END),0) AS units_sold,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN oi.quantity*oi.unit_price ELSE 0 END),0) AS sales,ROUND(AVG(p.price)) AS average_price FROM products p LEFT JOIN order_items oi ON oi.product_id=p.id LEFT JOIN orders o ON o.id=oi.order_id WHERE p.active=1 GROUP BY p.category_id ORDER BY sales DESC").all<any>();
+   const summary=await env.DB.prepare("SELECT COUNT(*) AS active_products,COALESCE(AVG(price),0) AS average_price,COALESCE(MIN(price),0) AS min_price,COALESCE(MAX(price),0) AS max_price,COALESCE(SUM(stock),0) AS stock_units FROM products WHERE active=1").first<any>();
+   const sales30=await env.DB.prepare("SELECT COALESCE(SUM(oi.quantity),0) AS units,COALESCE(SUM(oi.quantity*oi.unit_price),0) AS revenue,COUNT(DISTINCT o.id) AS orders FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status IN ('paid','preparing','shipped','delivered') AND o.created_at>=datetime('now','-30 days')").first<any>();
+   const competitors=await env.DB.prepare("SELECT * FROM market_competitor_observations ORDER BY observed_at DESC LIMIT 100").all<any>();
+   const reports=await env.DB.prepare("SELECT id,title,category,keyword,season,target_customer,created_at,report_json FROM product_analysis_reports ORDER BY created_at DESC LIMIT 20").all<any>();
+   return json({summary, sales30, products:products.results, categories:categories.results, competitors:competitors.results, reports:reports.results.map((x:any)=>{let report:any={};try{report=JSON.parse(x.report_json||'{}')}catch{}return {...x,report};})});
+  }catch(err){console.error("STYLEBOSS_PRODUCT_ANALYSIS_READ_ERROR",err);return json({error:"상품분석 데이터를 불러오지 못했습니다. 0005_product_analysis.sql 적용 여부를 확인해 주세요."},500);}
+ }
+ if(p==="/api/admin/product-analysis/competitors"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const d=await readBody(req),category=String(d?.category||"").trim().slice(0,80),productName=String(d?.product_name||"").trim().slice(0,160),price=Number(d?.price);
+  if(!category||!productName||!Number.isSafeInteger(price)||price<0)return json({error:"카테고리, 경쟁상품명, 판매가격을 정확히 입력해 주세요."},400);
+  const id=uid();await env.DB.prepare("INSERT INTO market_competitor_observations(id,category,product_name,brand,seller,price,original_price,rating,review_count,product_url,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(id,category,productName,String(d?.brand||"").slice(0,120),String(d?.seller||"").slice(0,120),price,d?.original_price==null?null:Math.max(0,Number(d.original_price)||0),d?.rating==null?null:Math.max(0,Math.min(5,Number(d.rating)||0)),Math.max(0,Math.floor(Number(d?.review_count)||0)),/^https:\/\//i.test(String(d?.product_url||""))?String(d.product_url).slice(0,1000):"",String(d?.notes||"").slice(0,2000)).run();
+  return json({ok:true,id},201);
+ }
+ if(p.startsWith("/api/admin/product-analysis/competitors/")&&m==="DELETE"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const id=decodeURIComponent(p.slice("/api/admin/product-analysis/competitors/".length));const r=await env.DB.prepare("DELETE FROM market_competitor_observations WHERE id=?").bind(id).run();return r.meta.changes?json({ok:true}):json({error:"경쟁상품 기록을 찾을 수 없습니다."},404);
+ }
+ if(p==="/api/admin/product-analysis/generate"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{
+   const d=await readBody(req),category=String(d?.category||"전체").slice(0,80),keyword=String(d?.keyword||"").slice(0,120),season=String(d?.season||"현재 시즌").slice(0,80),target=String(d?.target_customer||"").slice(0,100);
+   const [products,competitors,categories,sales]=await Promise.all([
+    env.DB.prepare("SELECT p.id,p.name,p.category_id,p.price,p.compare_at_price,p.stock,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN oi.quantity ELSE 0 END),0) AS units_sold,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN oi.quantity*oi.unit_price ELSE 0 END),0) AS sales FROM products p LEFT JOIN order_items oi ON oi.product_id=p.id LEFT JOIN orders o ON o.id=oi.order_id WHERE p.active=1 GROUP BY p.id ORDER BY units_sold DESC LIMIT 60").all<any>(),
+    env.DB.prepare("SELECT category,product_name,brand,seller,price,original_price,rating,review_count,product_url,notes,observed_at FROM market_competitor_observations WHERE category=? OR ?='전체' ORDER BY observed_at DESC LIMIT 80").bind(category,category).all<any>(),
+    env.DB.prepare("SELECT COALESCE(p.category_id,'미분류') AS category,COUNT(DISTINCT p.id) AS product_count,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN oi.quantity ELSE 0 END),0) AS units_sold,COALESCE(SUM(CASE WHEN o.status IN ('paid','preparing','shipped','delivered') THEN oi.quantity*oi.unit_price ELSE 0 END),0) AS sales,ROUND(AVG(p.price)) AS average_price FROM products p LEFT JOIN order_items oi ON oi.product_id=p.id LEFT JOIN orders o ON o.id=oi.order_id WHERE p.active=1 GROUP BY p.category_id").all<any>(),
+    env.DB.prepare("SELECT COALESCE(SUM(oi.quantity),0) AS units,COALESCE(SUM(oi.quantity*oi.unit_price),0) AS revenue,COUNT(DISTINCT o.id) AS orders FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status IN ('paid','preparing','shipped','delivered') AND o.created_at>=datetime('now','-30 days')").first<any>()
+   ]);
+   const snapshot={as_of:new Date().toISOString(),category,keyword,season,target_customer:target,store_products:products.results,category_performance:categories.results,competitor_observations:competitors.results,store_sales_last_30_days:sales};
+   const prompt="당신은 한국 패션 리테일 전문 MD·시장분석가다. 아래 데이터만 근거로 상품 시장조사 및 상품기획 리포트를 한국어 JSON으로 작성한다. 매우 중요: 입력에 없는 외부 시장 규모, 검색량, 판매량, 브랜드 사실, 트렌드 통계, 경쟁사 가격을 지어내지 않는다. 실제 웹조사를 수행했다고 주장하지 않는다. 경쟁상품 관측치는 운영자가 직접 입력한 참고자료로 표시하고, 내부 판매 데이터와 분리한다. 표본이 부족하면 근거 부족이라고 명시한다. 트렌드 신호는 가설/관찰/내부판매 근거로 구분한다. 가격 제안은 경쟁상품 입력값과 원가정보 부재를 명시하고 참고 가격대일 뿐 확정 권고가 아님을 밝힌다. JSON 형식: {\"executive_summary\":string,\"market_read\":string,\"trend_signals\":[{\"name\":string,\"signal\":string,\"evidence_type\":\"내부판매데이터|관리자입력경쟁상품|분석가가설\",\"confidence\":\"높음|보통|낮음\"}],\"popular_products\":[{\"name\":string,\"reason\":string,\"units_sold\":number,\"sales\":number}],\"pricing_strategy\":[{\"segment\":string,\"suggested_range\":string,\"basis\":string}],\"product_opportunities\":[{\"idea\":string,\"target\":string,\"design_direction\":string,\"price_positioning\":string,\"priority\":\"높음|보통|낮음\"}],\"action_plan\":[string],\"risks\":[string],\"data_limitations\":[string]}. 인기상품 units_sold와 sales는 내부 데이터의 실제 숫자만 기재한다. 조사 조건: "+JSON.stringify({category,keyword,season,target_customer:target})+". 근거 데이터: "+JSON.stringify(snapshot);
+   const report=await geminiJson(env,prompt),id=uid(),title=String(report.title||((keyword||category)+" 상품 시장·트렌드 분석")).slice(0,180);
+   const normalized={executive_summary:String(report.executive_summary||""),market_read:String(report.market_read||""),trend_signals:Array.isArray(report.trend_signals)?report.trend_signals.slice(0,12):[],popular_products:Array.isArray(report.popular_products)?report.popular_products.slice(0,12):[],pricing_strategy:Array.isArray(report.pricing_strategy)?report.pricing_strategy.slice(0,10):[],product_opportunities:Array.isArray(report.product_opportunities)?report.product_opportunities.slice(0,12):[],action_plan:Array.isArray(report.action_plan)?report.action_plan.slice(0,12):[],risks:Array.isArray(report.risks)?report.risks.slice(0,12):[],data_limitations:Array.isArray(report.data_limitations)?report.data_limitations.slice(0,12):[],generated_at:new Date().toISOString(),source_summary:{internal_products:products.results.length,competitor_observations:competitors.results.length,internal_sales_orders:Number(sales?.orders||0),competitor_data_is_manual:true}};
+   await env.DB.prepare("INSERT INTO product_analysis_reports(id,title,category,keyword,season,target_customer,report_json,data_snapshot_json) VALUES(?,?,?,?,?,?,?,?)").bind(id,title,category,keyword,season,target,JSON.stringify(normalized),JSON.stringify(snapshot)).run();
+   return json({ok:true,report:{id,title,category,keyword,season,target_customer:target,report:normalized,created_at:new Date().toISOString()}});
+  }catch(err){console.error("STYLEBOSS_PRODUCT_ANALYSIS_GENERATE_ERROR",err);return json({error:err instanceof Error?err.message:"상품분석 리포트 생성에 실패했습니다."},502);}
+ }
+ if(p.startsWith("/api/admin/product-analysis/reports/")&&m==="DELETE"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  const id=decodeURIComponent(p.slice("/api/admin/product-analysis/reports/".length));const r=await env.DB.prepare("DELETE FROM product_analysis_reports WHERE id=?").bind(id).run();return r.meta.changes?json({ok:true}):json({error:"분석 리포트를 찾을 수 없습니다."},404);
+ }
+
  if(p==="/api/admin/analytics"&&m==="GET"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},401);
   try{
