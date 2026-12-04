@@ -4,7 +4,7 @@ import {Activity,ArrowUpRight,BarChart3,Download,Plus,RefreshCw,Sparkles,Trash2,
 type Report={id:string;title:string;category:string;keyword:string;season:string;target_customer:string;created_at:string;report:any};
 type Props={call:(url:string,init?:RequestInit)=>Promise<any>};
 const won=(v:number)=>new Intl.NumberFormat('ko-KR').format(Number(v)||0)+'원';
-const categoryName=(v:string)=>({'cat-women':'여성의류','cat-men':'남성의류','cat-acc':'액세서리','cat-new':'신상품'}[v]||v||'전체');
+const categoryName=(v:string)=>(({'cat-women':'여성의류','cat-men':'남성의류','cat-acc':'액세서리','cat-new':'신상품'} as Record<string,string>)[v]||v||'전체');
 export default function ProductAnalysis({call}:Props){
  const [data,setData]=useState<any>(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
  const [category,setCategory]=useState('전체'),[keyword,setKeyword]=useState(''),[season,setSeason]=useState('2027 봄'),[target,setTarget]=useState('20~30대 여성');
