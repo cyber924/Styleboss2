@@ -9,8 +9,7 @@ const categoryName=(v:string)=>(({'cat-women':'여성의류','cat-men':'남성�
 type ExternalData={summary?:any;uploads:any[];products:any[];changes:any[]};
 function parseCsvText(text:string):string[][]{
  const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;
- for(let i=0;i<text.length;i++){const ch=text[i];if(quoted){if(ch==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"')quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\
-'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell='';}else cell+=ch;}
+ for(let i=0;i<text.length;i++){const ch=text[i];if(quoted){if(ch==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"')quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch.charCodeAt(0)===10){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell='';}else cell+=ch;}
  if(cell.length||row.length){row.push(cell.replace(/\r$/,''));rows.push(row);}return rows.filter(r=>r.some(v=>v.trim()!==''));
 }
 function normalizeHeader(v:string){return v.replace(/^\uFEFF/,'').trim().toLowerCase().replace(/[\s_()（）·-]/g,'');}
