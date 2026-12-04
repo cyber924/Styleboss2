@@ -615,3 +615,35 @@
 .analysis-market-summary b{font-size:18px;font-weight:600;overflow-wrap:anywhere}
 @media(max-width:800px){.analysis-market-upload{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.analysis-market-upload{grid-template-columns:1fr}.analysis-market-upload .wide{grid-column:auto}.analysis-market-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Make the external CSV import unmistakable at the top of Product Analysis */
+.product-analysis>.analysis-market-import-highlight{
+  display:block!important;
+  visibility:visible!important;
+  opacity:1!important;
+  margin:0 0 22px!important;
+  padding:22px!important;
+  border:2px solid #b8ad91!important;
+  background:#fbfaf6!important;
+  position:relative;
+  z-index:1;
+}
+.product-analysis>.analysis-market-import-highlight h2{
+  display:block!important;
+  margin:5px 0 8px!important;
+  font-size:20px!important;
+  font-weight:650!important;
+  color:#24231f!important;
+}
+.product-analysis>.analysis-market-import-highlight .analysis-market-upload{
+  display:grid!important;
+}
+.product-analysis>.analysis-market-import-highlight input[type=file]{
+  min-height:44px;
+  cursor:pointer;
+}
+.product-analysis>.analysis-market-import-highlight .admin-primary{
+  min-height:42px;
+  padding:0 22px;
+}
