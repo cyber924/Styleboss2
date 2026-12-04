@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from 'react';
-import {Activity,ArrowUpRight,BarChart3,Download,Plus,RefreshCw,Sparkles,Trash2,TrendingUp} from 'lucide-react';
+import {Activity,BarChart3,Download,Plus,RefreshCw,Sparkles,Trash2,TrendingUp} from 'lucide-react';
 
 type Report={id:string;title:string;category:string;keyword:string;season:string;target_customer:string;created_at:string;report:any};
 type Props={call:(url:string,init?:RequestInit)=>Promise<any>};
