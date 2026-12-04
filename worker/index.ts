@@ -219,6 +219,39 @@ return json({error:"회원가입을 처리하지 못했습니다. 잠시 후 다
   const id=decodeURIComponent(p.slice("/api/admin/coupons/".length));const r=await env.DB.prepare("UPDATE coupons SET active=0 WHERE id=?").bind(id).run();return r.meta.changes?json({ok:true}):json({error:"쿠폰을 찾을 수 없습니다."},404);
  }
 
+ if(p==="/api/admin/product-analysis/imports"&&m==="POST"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{
+   const d=await readBody(req),source=String(d?.source||"").trim().toLowerCase(),category=String(d?.category||"").trim().slice(0,80),dataType=String(d?.data_type||"popular").trim(),collectedAt=String(d?.collected_at||new Date().toISOString()).slice(0,40),fileName=String(d?.file_name||"").slice(0,200),rows=Array.isArray(d?.rows)?d.rows:[];
+   if(!["naver","musinsa","coupang","other"].includes(source))return json({error:"데이터 출처를 선택해 주세요."},400);
+   if(!rows.length||rows.length>500)return json({error:"CSV 상품은 1~500개까지 업로드할 수 있습니다."},400);
+   if(!["popular","search","price"].includes(dataType))return json({error:"데이터 유형을 확인해 주세요."},400);
+   const uploadId=uid(),normalizedDate=/^\\d{4}-\\d{2}-\\d{2}/.test(collectedAt)?collectedAt.slice(0,10):new Date().toISOString().slice(0,10);
+   await env.DB.prepare("INSERT INTO market_uploads(id,source,category,data_type,collected_at,file_name,row_count) VALUES(?,?,?,?,?,?,?)").bind(uploadId,source,category,dataType,normalizedDate,fileName,rows.length).run();
+   let imported=0,skipped=0;
+   for(const row of rows){
+    const name=String(row?.product_name||"").trim().slice(0,300),url=String(row?.product_url||"").trim().slice(0,1500),image=String(row?.image_url||"").trim().slice(0,1500),price=Math.round(Number(row?.price)||0),rank=Number.isFinite(Number(row?.rank))&&Number(row?.rank)>0?Math.floor(Number(row.rank)):null;
+    if(!name||!url||!/^https:\\/\\//i.test(url)||!Number.isSafeInteger(price)||price<0){skipped++;continue;}
+    const externalKey=String(row?.external_key||url).trim().slice(0,500),productId=uid(),brand=String(row?.brand||"").trim().slice(0,160),rowCategory=String(row?.category||category).trim().slice(0,80);
+    await env.DB.prepare("INSERT INTO market_external_products(id,source,external_key,product_name,brand,category,product_url,image_url) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(source,external_key) DO UPDATE SET product_name=excluded.product_name,brand=CASE WHEN excluded.brand<>'' THEN excluded.brand ELSE market_external_products.brand END,category=CASE WHEN excluded.category<>'' THEN excluded.category ELSE market_external_products.category END,product_url=excluded.product_url,image_url=CASE WHEN excluded.image_url<>'' THEN excluded.image_url ELSE market_external_products.image_url END,updated_at=CURRENT_TIMESTAMP").bind(productId,source,externalKey,name,brand,rowCategory,url,image).run();
+    const saved=await env.DB.prepare("SELECT id FROM market_external_products WHERE source=? AND external_key=?").bind(source,externalKey).first<any>();
+    await env.DB.prepare("INSERT INTO market_product_snapshots(id,upload_id,product_id,collected_at,rank,price,original_price,review_count,rating,data_type,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(uid(),uploadId,saved.id,normalizedDate,rank,price,Number.isFinite(Number(row?.original_price))&&Number(row.original_price)>0?Math.round(Number(row.original_price)):null,Number.isFinite(Number(row?.review_count))?Math.max(0,Math.floor(Number(row.review_count))):null,Number.isFinite(Number(row?.rating))?Math.max(0,Math.min(5,Number(row.rating))):null,dataType,JSON.stringify(row).slice(0,8000)).run();
+    imported++;
+   }
+   await env.DB.prepare("UPDATE market_uploads SET row_count=? WHERE id=?").bind(imported,uploadId).run();
+   return json({ok:true,upload_id:uploadId,imported,skipped,source,category,collected_at:normalizedDate},201);
+  }catch(err){console.error("STYLEBOSS_MARKET_IMPORT_ERROR",err);return json({error:"CSV 데이터를 저장하지 못했습니다. 0006_external_market_data.sql 적용 여부를 확인해 주세요."},500);}
+ }
+ if(p==="/api/admin/product-analysis/external"&&m==="GET"){
+  const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
+  try{
+   const uploads=await env.DB.prepare("SELECT * FROM market_uploads ORDER BY created_at DESC LIMIT 50").all<any>();
+   const products=await env.DB.prepare("SELECT p.id,p.source,p.external_key,p.product_name,p.brand,p.category,p.product_url,p.image_url,s.rank,s.price,s.original_price,s.review_count,s.rating,s.collected_at,s.data_type FROM market_external_products p JOIN market_product_snapshots s ON s.id=(SELECT ss.id FROM market_product_snapshots ss WHERE ss.product_id=p.id ORDER BY ss.collected_at DESC,ss.created_at DESC LIMIT 1) ORDER BY s.rank IS NULL,s.rank ASC LIMIT 500").all<any>();
+   const summary=await env.DB.prepare("SELECT COUNT(*) AS products,COUNT(DISTINCT source) AS sources,(SELECT COUNT(*) FROM market_uploads) AS uploads,(SELECT MAX(collected_at) FROM market_uploads) AS latest_date FROM market_external_products").first<any>();
+   const changes=await env.DB.prepare("SELECT p.id,p.source,p.product_name,p.category,p.product_url,MIN(s.price) AS min_price,MAX(s.price) AS max_price,MIN(s.rank) AS best_rank,MAX(s.rank) AS worst_rank,COUNT(*) AS observations FROM market_external_products p JOIN market_product_snapshots s ON s.product_id=p.id GROUP BY p.id HAVING COUNT(*)>1 ORDER BY observations DESC LIMIT 100").all<any>();
+   return json({summary,uploads:uploads.results,products:products.results,changes:changes.results});
+  }catch(err){console.error("STYLEBOSS_MARKET_EXTERNAL_READ_ERROR",err);return json({error:"외부 시장 데이터를 불러오지 못했습니다. 0006_external_market_data.sql 적용 여부를 확인해 주세요."},500);}
+ }
  if(p==="/api/admin/product-analysis"&&m==="GET"){
   const actor=await userFor(req,env);if(actor?.role!=="admin")return json({error:"관리자 권한이 필요합니다."},403);
   try{
