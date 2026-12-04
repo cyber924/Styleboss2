@@ -25,7 +25,7 @@ export default function ProductAnalysis({call}:Props){
  const priceRows=useMemo(()=>{const groups=new Map<string,any[]>();for(const c of competitors){const k=c.category||'기타';groups.set(k,[...(groups.get(k)||[]),c]);}return Array.from(groups.entries()).map(([name,items])=>({name,count:items.length,avg:Math.round(items.reduce((s:number,x:any)=>s+Number(x.price||0),0)/items.length),min:Math.min(...items.map((x:any)=>Number(x.price||0))),max:Math.max(...items.map((x:any)=>Number(x.price||0)))}));},[competitors]);
  const reportView=report?.report;
  return <section className="product-analysis">
-  <div className="analysis-hero"><div><p className="eyebrow">STYLEBOSS MARKET INTELLIGENCE</p><h2>패션 시장 분석 대시보드</h2><p>내부 판매 데이터와 직접 수집한 경쟁상품 정보를 바탕으로 상품 기획의 근거를 만듭니다.></div><button className="admin-secondary" onClick={load} disabled={loading}><RefreshCw size={15}/> {loading?'불러오는 중':'데이터 새로고침'}</button></div>
+  <div className="analysis-hero"><div><p className="eyebrow">STYLEBOSS MARKET INTELLIGENCE</p><h2>패션 시장 분석 대시보드</h2><p>내부 판매 데이터와 직접 수집한 경쟁상품 정보를 바탕으로 상품 기획의 근거를 만듭니다.</p></div><button className="admin-secondary" onClick={load} disabled={loading}><RefreshCw size={15}/> {loading?'불러오는 중':'데이터 새로고침'}</button></div>
   {error&&<div className="admin-notice">{error}</div>}
   <div className="analysis-kpis">
    <article><span>판매 중 상품</span><b>{summary.active_products??'—'}</b><small>현재 상품 카탈로그</small></article>
