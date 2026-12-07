@@ -709,3 +709,22 @@
 .product-analysis .analysis-report-result{width:100%;max-width:none}
 @media(max-width:900px){.admin-main:has(>.product-analysis){padding-left:16px;padding-right:16px}.product-analysis>.analysis-market-import-highlight,.product-analysis>.analysis-external-panel{padding:18px}}
 @media(max-width:650px){.product-analysis>.analysis-market-import-highlight,.product-analysis>.analysis-external-panel{padding:15px}.product-analysis>.analysis-external-panel .analysis-table-wrap table{min-width:760px}}
+
+/* Naver AI report card */
+.product-analysis>.analysis-naver-report{padding:14px 0;border:0;background:transparent}
+.analysis-naver-report>.admin-panel{padding:28px 30px;border:1px solid #ded8cc;background:#fbfaf7}
+.analysis-naver-report .admin-panel-title h3{font-size:20px;letter-spacing:-.04em}
+.analysis-report-source-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 8px}
+.analysis-report-source-summary>div{display:flex;flex-direction:column;gap:7px;padding:15px 16px;background:#f3f1eb;border:1px solid #e9e5dc;min-width:0}
+.analysis-report-source-summary b{font-size:17px;font-weight:600;letter-spacing:-.03em;overflow-wrap:anywhere}
+.analysis-report-source-summary span{font-size:10px;color:#817b71}
+.analysis-naver-report .analysis-report-form{margin-top:10px}
+.analysis-naver-report .analysis-report-result{margin-top:20px}
+.analysis-naver-report .analysis-report-source{display:flex;flex-direction:column;gap:6px;padding:15px 17px;margin:12px 0 20px;background:#f0eee7;border-left:3px solid #8e8779}
+.analysis-naver-report .analysis-report-source b{font-size:11px}
+.analysis-naver-report .analysis-report-source span{font-size:10px;line-height:1.8;color:#777168}
+.analysis-naver-report .analysis-report-product{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;padding:14px 0;border-bottom:1px solid #e9e5dc}
+.analysis-naver-report .analysis-report-product>div{display:grid;gap:5px}
+.analysis-naver-report .analysis-report-product b{font-size:12px}
+.analysis-naver-report .analysis-report-product small,.analysis-naver-report .analysis-report-product p{font-size:10px;color:#777168;line-height:1.8;margin:0}
+@media(max-width:760px){.analysis-naver-report>.admin-panel{padding:18px}.analysis-report-source-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
