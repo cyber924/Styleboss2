@@ -2,6 +2,9 @@ name = "styleboss2"
 main = "worker/index.ts"
 compatibility_date = "2026-12-02"
 
+[build]
+command = "npm run build"
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
