@@ -688,3 +688,24 @@
 .analysis-empty-state span{font-size:11px;color:#8a8378}
 @media(min-width:1200px){.product-analysis>.analysis-external-panel{padding-left:30px;padding-right:30px}.analysis-external-table table{min-width:0}}
 @media(max-width:700px){.product-analysis>.analysis-external-panel{padding:16px 12px}.analysis-external-heading{align-items:flex-start;flex-direction:column}.analysis-pagination{align-items:flex-start;flex-direction:column}.analysis-pagination>div{width:100%}}
+
+/* Product analysis workspace: use the available admin canvas width */
+.admin-main:has(>.product-analysis){max-width:none;width:100%;padding-left:clamp(18px,3vw,46px);padding-right:clamp(18px,3vw,46px)}
+.product-analysis{width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.product-analysis>.admin-panel{width:100%;min-width:0;max-width:none}
+.product-analysis>.analysis-market-import-highlight{padding:26px 30px}
+.product-analysis>.analysis-external-panel{padding:26px 30px}
+.product-analysis>.analysis-external-panel .analysis-table-wrap{width:100%;max-width:none}
+.product-analysis>.analysis-external-panel .analysis-table-wrap table{width:100%;min-width:0;table-layout:fixed}
+.product-analysis>.analysis-external-panel .analysis-table-wrap th:nth-child(1){width:12%}
+.product-analysis>.analysis-external-panel .analysis-table-wrap th:nth-child(2){width:52%}
+.product-analysis>.analysis-external-panel .analysis-table-wrap th:nth-child(3){width:14%}
+.product-analysis>.analysis-external-panel .analysis-table-wrap th:nth-child(4){width:12%}
+.product-analysis>.analysis-external-panel .analysis-table-wrap th:nth-child(5){width:10%}
+.product-analysis>.analysis-external-panel .analysis-table-wrap td:nth-child(2){white-space:normal;overflow-wrap:anywhere}
+.product-analysis>.analysis-external-panel .analysis-table-wrap td:nth-child(4),
+.product-analysis>.analysis-external-panel .analysis-table-wrap td:nth-child(5){white-space:nowrap}
+.product-analysis>.admin-panel:not(.analysis-external-panel) .analysis-table-wrap{width:100%;max-width:none}
+.product-analysis .analysis-report-result{width:100%;max-width:none}
+@media(max-width:900px){.admin-main:has(>.product-analysis){padding-left:16px;padding-right:16px}.product-analysis>.analysis-market-import-highlight,.product-analysis>.analysis-external-panel{padding:18px}}
+@media(max-width:650px){.product-analysis>.analysis-market-import-highlight,.product-analysis>.analysis-external-panel{padding:15px}.product-analysis>.analysis-external-panel .analysis-table-wrap table{min-width:760px}}
